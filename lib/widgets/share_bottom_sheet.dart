@@ -1,0 +1,217 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/media_item.dart';
+
+class ShareBottomSheet extends StatelessWidget {
+  const ShareBottomSheet({
+    super.key,
+    required this.session,
+    required this.editMode,
+    required this.starting,
+    required this.onEditChanged,
+    required this.onStart,
+    required this.onStop,
+  });
+
+  final ShareSession session;
+  final bool editMode;
+  final bool starting;
+  final ValueChanged<bool> onEditChanged;
+  final VoidCallback onStart;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    session.isOnline ? 'Gapix di browser' : 'Bagikan via Wi-Fi',
+                    style: textTheme.headlineSmall,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Tutup',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (session.isOnline) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        session.url,
+                        style: textTheme.titleLarge?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: 'Salin alamat',
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: session.url));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Alamat berhasil disalin.'),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              if (session.direct.isNotEmpty &&
+                  session.direct != session.url) ...[
+                const SizedBox(height: 10),
+                SelectableText(
+                  'Alternatif: ${session.direct}',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (session.qrBytes != null) ...[
+                const SizedBox(height: 20),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Image.memory(
+                      session.qrBytes!,
+                      width: 176,
+                      height: 176,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Text(
+                'PIN ${session.pin}',
+                textAlign: TextAlign.center,
+                style: textTheme.headlineMedium?.copyWith(
+                  letterSpacing: 6,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '${session.write ? "Mode kelola. Buka Gapix untuk menyetujui perubahan." : "Hanya lihat dan unduh."} Sesi berakhir setelah 2 jam.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 22),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.tertiary,
+                  foregroundColor: scheme.onTertiary,
+                ),
+                onPressed: onStop,
+                icon: const Icon(Icons.stop_circle_outlined),
+                label: const Text('Hentikan sesi'),
+              ),
+            ] else ...[
+              Text(
+                'Semua foto dan video yang diizinkan akan terlihat oleh siapa pun yang memasukkan PIN, termasuk tangkapan layar.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Material(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  value: editMode,
+                  onChanged: onEditChanged,
+                  title: const Text('Izinkan kelola file'),
+                  subtitle: const Text(
+                    'Unggah, salin, pindah, ubah nama, atau hapus dari browser',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: scheme.onTertiaryContainer,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Gunakan Wi-Fi pribadi. Foto dan PIN dikirim lewat HTTP tanpa enkripsi.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onTertiaryContainer,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (session.hasError) ...[
+                const SizedBox(height: 14),
+                Text(
+                  session.url,
+                  style: textTheme.bodyMedium?.copyWith(color: scheme.error),
+                ),
+              ],
+              const SizedBox(height: 22),
+              FilledButton.icon(
+                onPressed: starting ? null : onStart,
+                icon: starting
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: scheme.onPrimary,
+                        ),
+                      )
+                    : const Icon(Icons.wifi_tethering_rounded),
+                label: Text(starting ? 'Memulai…' : 'Mulai berbagi'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

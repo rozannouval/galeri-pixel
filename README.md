@@ -2,14 +2,22 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal.** Lihat foto, putar video, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.0 beta** · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 3.1 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi yang tepercaya. Gapix memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
+## Yang Baru di Versi 3.1
+
+- **Mobile migrasi ke Flutter + Material 3 Expressive**: menggunakan komponen resmi Google Material 3 (`NavigationBar`, `NavigationRail` responsif, `SearchBar`, `ModalBottomSheet`, `FilledButton`, `SwitchListTile`, `SnackBar`, dan Material Type Scale).
+- **Dynamic Color (Android 12+)**: palet aplikasi otomatis menyesuaikan warna wallpaper perangkat via `dynamic_color`, dengan fallback tema ungu-rose ekspresif khas Gapix.
+- **Identitas visual tetap dipertahankan**: Grid galeri kustom, animasi **Cookie Morphing Selection**, **Timeline Slider** melayang di sisi kanan, dan **Photo Viewer** dengan pinch-to-zoom dan double-tap zoom.
+- **Dashboard web Material 3 Expressive**: tetap ringan dengan React + token warna/shape/motion M3 Expressive (`web/design.css`), mendukung mode terang/gelap, Cookie Morphing, dan navigasi responsif (Drawer, Rail, Bottom Bar).
+- **Backend tetap utuh**: `Media.java`, `Server.java`, `Share.java`, dan core Rust (`axum` + `tokio`) dipertahankan tanpa perubahan perilaku.
+
 ## Mulai dalam lima langkah
 
-1. **Pasang di HP.** Di halaman repositori GitHub, buka **Releases**, pilih rilis Gapix 3.0, lalu unduh `Gapix-3.0.apk` di bagian **Assets**. Buka APK untuk memasang. Jika Android meminta izin instalasi dari sumber tersebut, berikan hanya jika Anda memercayai sumbernya. Matikan kembali izin itu setelah selesai.
+1. **Pasang di HP.** Pasang `Gapix-3.1-M3.apk` di perangkat Android Anda. Jika Android meminta izin instalasi dari sumber tersebut, berikan hanya jika Anda memercayai sumbernya. Matikan kembali izin itu setelah selesai.
 2. **Buka Gapix dan pilih izin media.** Beri akses penuh untuk menampilkan semua foto dan video lokal yang terindeks Android. Di Android 14 ke atas, Anda juga bisa memilih media tertentu.
 3. **Hubungkan HP dan laptop ke Wi-Fi yang sama.** Di layar utama Gapix, ketuk **Bagikan → Mulai berbagi**. Biarkan **Izinkan kelola file** nonaktif untuk percobaan pertama.
 4. **Buka alamat yang muncul di HP** melalui browser laptop. Jika tertulis `http://gapix.local`, ketik alamat itu. Jika ada angka setelah nama, sertakan juga angkanya. Anda bisa memindai QR dari perangkat lain.
@@ -59,41 +67,45 @@ Hentikan sesi yang sedang berjalan. Di HP, ketuk **Bagikan**, aktifkan **Izinkan
 
 Menutup tab browser tidak menghentikan sesi di HP. Menghentikan sesi memutus semua perangkat sekaligus. File yang sudah diunduh atau dimuat di browser bisa tetap terlihat.
 
-## Verifikasi APK 3.0
+## Verifikasi APK 3.1
 
-Untuk memeriksa apakah berkas Anda sama dengan APK distribusi 3.0, bandingkan hasil SHA-256 dengan nilai di bawah ini. Nilai ini hanya berlaku untuk APK tersebut.
+Untuk memeriksa apakah berkas Anda sama dengan APK `Gapix-3.1-M3.apk`, bandingkan hasil SHA-256 dengan nilai di bawah ini:
 
 ```text
-625f0b18b64287b049ad17142f52d714e65959cc72023c9b8a1144a986ae0ec5
+0d34146d60e96a554d491fe9ded3cb027e6f0d6380315c69013651cfb7011165
 ```
 
-Di Windows, jalankan dari folder unduhan menggunakan PowerShell.
+Di Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Gapix-3.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-3.1-M3.apk -Algorithm SHA256
 ```
 
 ## Status pengujian dan laporan masalah
 
-Lihat [catatan pengujian](TESTING.md) untuk cakupan pengujian dan batasan versi beta. Instalasi, izin media, dan koneksi Wi-Fi pada HP fisik masih perlu diverifikasi.
-
-Saat melaporkan masalah di **Issues**, sertakan tipe HP, versi Android, browser, langkah untuk mengulang masalah, dan hasil yang diharapkan. Tutupi PIN, QR, alamat jaringan, nama file pribadi, dan foto sebelum mengunggah tangkapan layar.
+Lihat [catatan pengujian](TESTING.md) untuk cakupan pengujian dan batasan versi beta. Instalasi, izin media, dan koneksi Wi-Fi pada HP fisik tetap perlu diverifikasi.
 
 <details>
 <summary><strong>Untuk pengembang · Arsitektur dan build dari sumber</strong></summary>
 
-Antarmuka Android memakai React Native dan Hermes. Java menghubungkan aplikasi ke MediaStore dan layanan Android. Rust dengan Axum dan Tokio menangani akses jaringan, PIN, dan izin sesi. Dashboard React dikemas dalam APK. JmDNS mengumumkan nama lokal selama sesi aktif.
+Antarmuka Android memakai **Flutter** dengan `package:material_ui`, `dynamic_color`, dan `intl`. `Main.java` menghubungkan Flutter (`MethodChannel` `id.localgallery.lan/gallery`) ke `MediaStore` dan layanan foreground `Share`. Core **Rust** (`axum` + `tokio`) menangani akses jaringan LAN, PIN, dan izin sesi. Dashboard **React** dengan token CSS Material 3 Expressive dikemas dalam `android/app/src/main/assets/`. JmDNS mengumumkan nama lokal selama sesi aktif.
 
-Lingkungan build menggunakan Linux x86-64, JDK 21, Gradle 8.10.2, Android SDK 35, Build Tools 35.0.0, NDK r27c, Node.js 24, npm, dan Rust 1.85.1. Atur `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_NDK_HOME`, dan `PATH`. Dari direktori utama proyek, jalankan perintah berikut.
+### Build di Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+### Build di Linux
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 bash build.sh
 ```
 
-Hasilnya berada di `app/build/outputs/apk/release/app-release-unsigned.apk`. Tanda tangani APK dengan kunci Anda sendiri sebelum memasangnya. ID paket `id.localgallery.lan` dipertahankan untuk pembaruan LocalGallery. APK dengan sertifikat berbeda tidak dapat menimpa instalasi lama. Untuk instalasi berdampingan, ubah `applicationId` dan pertahankan namespace Java untuk JNI.
+Hasil build berada di `build/app/outputs/flutter-apk/app-release.apk`. Untuk penandatanganan rilis kustom, buat `android/key.properties` yang mengarah ke keystore Anda sendiri (keduanya diabaikan oleh `.gitignore`). ID paket `id.localgallery.lan` dipertahankan untuk pembaruan dari versi sebelumnya.
 
-Jalankan `npm test` untuk uji komponen mobile. Setelah aset web dibuat, jalankan `python browser_test.py` dari direktori utama dengan Playwright dan Chromium terpasang.
+Jalankan `flutter analyze` dan `flutter test` untuk memeriksa dan menguji aplikasi mobile. Setelah aset web dibuat, jalankan `python browser_test.py` dengan Playwright dan Chromium terpasang.
 
 </details>
 

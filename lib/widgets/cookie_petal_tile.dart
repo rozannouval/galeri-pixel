@@ -1,0 +1,248 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/media_item.dart';
+import '../services/gallery_channel.dart';
+
+class CookiePetalClipper extends CustomClipper<Path> {
+  const CookiePetalClipper(this.progress);
+
+  final double progress;
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    final w = size.width;
+    final h = size.height;
+    final r = math.min(w, h) * 0.5;
+    if (progress <= 0.001) {
+      path.addRect(Offset.zero & size);
+      return path;
+    }
+    const steps = 120;
+    for (var i = 0; i < steps; i++) {
+      final a = i * (2 * math.pi / steps);
+      final cx = math.cos(a);
+      final sy = math.sin(a);
+      final square = 1.0 / math.max(cx.abs(), sy.abs());
+      final petal = 0.79 + 0.063 * math.cos(10 * a);
+      final t = r * ((1.0 - progress) * square + progress * petal);
+      final px = w * 0.5 + cx * t;
+      final py = h * 0.5 + sy * t;
+      if (i == 0) {
+        path.moveTo(px, py);
+      } else {
+        path.lineTo(px, py);
+      }
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(CookiePetalClipper oldClipper) =>
+      oldClipper.progress != progress;
+}
+
+class CookiePetalTile extends StatefulWidget {
+  const CookiePetalTile({
+    super.key,
+    required this.item,
+    required this.backend,
+    required this.marked,
+    required this.selectionActive,
+    required this.onTap,
+    this.onLongPress,
+    this.borderRadius = 6,
+    this.showDuration = true,
+  });
+
+  final MediaItem item;
+  final GalleryBackend backend;
+  final bool marked;
+  final bool selectionActive;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final double borderRadius;
+  final bool showDuration;
+
+  @override
+  State<CookiePetalTile> createState() => _CookiePetalTileState();
+}
+
+class _CookiePetalTileState extends State<CookiePetalTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      value: widget.marked ? 1.0 : 0.0,
+    );
+    _animation = CurvedAnimation(
+      parent: _controller,
+      curve: const Cubic(0.18, 0.88, 0.24, 1.0),
+      reverseCurve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void didUpdateWidget(CookiePetalTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.marked != oldWidget.marked) {
+      if (widget.marked) {
+        HapticFeedback.selectionClick();
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: widget.marked,
+      label: widget.item.name,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedBuilder(
+          animation: _animation,
+          builder: (context, child) {
+            final p = _animation.value;
+            return Container(
+              decoration: BoxDecoration(
+                color: p > 0
+                    ? Color.lerp(
+                        scheme.surfaceContainerHigh,
+                        scheme.primaryContainer,
+                        p,
+                      )
+                    : scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(widget.borderRadius),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipPath(
+                    clipper: CookiePetalClipper(p),
+                    child: Transform.scale(
+                      scale: 1.0 - (0.08 * p),
+                      child: child,
+                    ),
+                  ),
+                  if (widget.showDuration && widget.item.isVideo)
+                    Positioned(
+                      right: 5,
+                      top: 5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              widget.item.formattedDuration,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (widget.selectionActive || p > 0.01)
+                    Positioned(
+                      left: 6,
+                      top: 6,
+                      child: Transform.scale(
+                        scale: widget.marked ? (0.85 + 0.15 * p) : 1.0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: widget.marked
+                                ? scheme.primary
+                                : Colors.black.withValues(alpha: 0.35),
+                            border: Border.all(
+                              color: Colors.white.withValues(
+                                alpha: widget.marked ? 0.95 : 0.85,
+                              ),
+                              width: 1.8,
+                            ),
+                          ),
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: widget.marked
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    size: 15,
+                                    color: scheme.onPrimary,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+          child: Image(
+            image: GapixImageProvider(
+              backend: widget.backend,
+              id: widget.item.id,
+              size: 400,
+            ),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => Center(
+              child: Icon(
+                widget.item.isVideo
+                    ? Icons.videocam_off_outlined
+                    : Icons.broken_image_outlined,
+                color: scheme.onSurfaceVariant,
+                size: 22,
+              ),
+            ),
+            frameBuilder: (context, child, frame, wasSync) {
+              if (wasSync || frame != null) return child;
+              return ColoredBox(color: scheme.surfaceContainerHigh);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,11 +1,33 @@
+# Flutter / Dart build artifacts
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+
+# Android / Gradle / Signing secrets
 .gradle/
-**/node_modules/
 **/build/
-**/target/
+local.properties
+android/local.properties
+android/key.properties
+android/*.jks
+android/*.keystore
+android/*.p12
 *.keystore
 *.jks
 *.p12
-local.properties
-*.jsbundle
-app/src/main/assets/index.android.bundle
-app/src/main/jniLibs/
+*.apk
+
+# Native & Web build outputs
+core/target/
+web/node_modules/
+android/app/src/main/jniLibs/
+android/app/src/main/assets/app.js
+android/app/src/main/assets/index.html
+android/app/src/main/assets/Web-LICENSE.txt
+
+# IDE
+.idea/
+*.iml
