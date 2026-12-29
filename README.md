@@ -2,14 +2,19 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal.** Lihat foto, putar video, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.2 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 3.3 (Material 3 Expressive)** Â· Flutter + Material 3 + Dynamic Color Â· Android 10 ke atas Â· ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi yang tepercaya. Gapix memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang Baru di Versi 3.2
+## Yang Baru di Versi 3.3
 
-- **Pemutar video bawaan**: video diputar langsung di Gapix (play/jeda, geser posisi, �10 detik, ketuk dua kali untuk lompat, kecepatan, bisukan, ulangi, layar penuh).
+- **Deteksi otomatis Wi-Fi & Hotspot HP**: bisa berbagi tanpa Wi-Fi router dan tanpa data seluler (cukup nyalakan Hotspot HP). Tersedia opsi **Mode jaringan** (`Otomatis`, `Wi-Fi saja`, `Hotspot HP saja`) di Pengaturan serta badge mode aktif di sheet berbagi.
+- **Photo Editor bawaan (gaya Google Photos M3 Expressive)**: Pangkas dengan handle L & rasio aspek (`Bebas`, `Asli`, `1:1`, `4:3`, `3:4`, `16:9`, `9:16`), Luruskan (`-45°` s.d. `+45°` tanpa sudut hitam), Putar 90°, Cermin horizontal, Sesuaikan (`Kecerahan`, `Kontras`, `Saturasi`, `Kehangatan`, `Sorotan`, `Bayangan`, `Vignette`), 8 Filter preset, dan Markup (`Pena`/`Stabilo`). Dirender langsung ke resolusi asli oleh native Android (`ImageEditor.java`) sehingga **Simpan salinan** selalu menyimpan seluruh hasil edit.
+- **Tampilan Pemutar Video lebih bersih**: kontrol auto-hide otomatis setelah 2,8 detik saat diputar, scrubber satu baris ramping di atas gradasi tipis, opsi kecepatan/ulangi di menu ringkas, dan layar penuh lanskap sejati tanpa tertutup bilah bawah.
+## Sebelumnya di Versi 3.2
+
+- **Pemutar video bawaan**: video diputar langsung di Gapix (play/jeda, geser posisi, ±10 detik, ketuk dua kali untuk lompat, kecepatan, bisukan, ulangi, layar penuh).
 - **Viewer foto/video**: aksi Bagikan, Edit, Favorit, Hapus, dan menu titik tiga berisi Detail lengkap (berkas, waktu, resolusi, EXIF kamera, eksposur, lokasi GPS, bitrate video).
 - **Pengaturan**: tema, warna dinamis, ukuran grid, urutan dan pengelompokan, pemutar video, domain/port/durasi sesi Wi-Fi, izin, cache, dan tentang.
 - **Domain kustom**: ubah `gapix.local` menjadi nama sendiri (mis. `rumah.local`) dan pilih port.
@@ -22,11 +27,11 @@
 
 ## Mulai dalam lima langkah
 
-1. **Pasang di HP.** Pasang `Gapix-3.2.apk` di perangkat Android Anda. Jika Android meminta izin instalasi dari sumber tersebut, berikan hanya jika Anda memercayai sumbernya. Matikan kembali izin itu setelah selesai.
+1. **Pasang di HP.** Pasang `Gapix-3.3.apk` di perangkat Android Anda. Jika Android meminta izin instalasi dari sumber tersebut, berikan hanya jika Anda memercayai sumbernya. Matikan kembali izin itu setelah selesai.
 2. **Buka Gapix dan pilih izin media.** Beri akses penuh untuk menampilkan semua foto dan video lokal yang terindeks Android. Di Android 14 ke atas, Anda juga bisa memilih media tertentu.
-3. **Hubungkan HP dan laptop ke Wi-Fi yang sama.** Di layar utama Gapix, ketuk **Bagikan → Mulai berbagi**. Biarkan **Izinkan kelola file** nonaktif untuk percobaan pertama.
+3. **Hubungkan HP dan laptop ke Wi-Fi yang sama.** Di layar utama Gapix, ketuk **Bagikan â†’ Mulai berbagi**. Biarkan **Izinkan kelola file** nonaktif untuk percobaan pertama.
 4. **Buka alamat yang muncul di HP** melalui browser laptop. Jika tertulis `http://gapix.local`, ketik alamat itu. Jika ada angka setelah nama, sertakan juga angkanya. Anda bisa memindai QR dari perangkat lain.
-5. **Masukkan PIN empat digit** dari HP. Galeri terbuka otomatis setelah digit terakhir. Untuk mengakhiri akses, ketuk **Aktif → Hentikan sesi** di HP.
+5. **Masukkan PIN empat digit** dari HP. Galeri terbuka otomatis setelah digit terakhir. Untuk mengakhiri akses, ketuk **Aktif â†’ Hentikan sesi** di HP.
 
 Selama jaringan lokal mengizinkan kedua perangkat terhubung, transfer tetap berjalan tanpa akses internet. HP harus tetap menyala dan sesi harus aktif.
 
@@ -72,18 +77,18 @@ Hentikan sesi yang sedang berjalan. Di HP, ketuk **Bagikan**, aktifkan **Izinkan
 
 Menutup tab browser tidak menghentikan sesi di HP. Menghentikan sesi memutus semua perangkat sekaligus. File yang sudah diunduh atau dimuat di browser bisa tetap terlihat.
 
-## Verifikasi APK 3.2
+## Verifikasi APK 3.3
 
-Untuk memeriksa apakah berkas Anda sama dengan APK `Gapix-3.2.apk`, bandingkan hasil SHA-256 dengan nilai di bawah ini:
+Untuk memeriksa apakah berkas Anda sama dengan APK `Gapix-3.3.apk`, bandingkan hasil SHA-256 dengan nilai di bawah ini:
 
 ```text
-bd5e2f9ea8e26d1890d3f6668943a251f2b4455a449db1c8935bcf83b50a2e64
+33f80ea587d64c0baef557a4163ebd3d005e6185f60019ef1d8208c64cdc25cb
 ```
 
 Di Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Gapix-3.2.apk -Algorithm SHA256
+Get-FileHash .\Gapix-3.3.apk -Algorithm SHA256
 ```
 
 ## Status pengujian dan laporan masalah
@@ -91,7 +96,7 @@ Get-FileHash .\Gapix-3.2.apk -Algorithm SHA256
 Lihat [catatan pengujian](TESTING.md) untuk cakupan pengujian dan batasan versi beta. Instalasi, izin media, dan koneksi Wi-Fi pada HP fisik tetap perlu diverifikasi.
 
 <details>
-<summary><strong>Untuk pengembang · Arsitektur dan build dari sumber</strong></summary>
+<summary><strong>Untuk pengembang Â· Arsitektur dan build dari sumber</strong></summary>
 
 Antarmuka Android memakai **Flutter** dengan `package:material_ui`, `dynamic_color`, dan `intl`. `Main.java` menghubungkan Flutter (`MethodChannel` `id.localgallery.lan/gallery`) ke `MediaStore` dan layanan foreground `Share`. Core **Rust** (`axum` + `tokio`) menangani akses jaringan LAN, PIN, dan izin sesi. Dashboard **React** dengan token CSS Material 3 Expressive dikemas dalam `android/app/src/main/assets/`. JmDNS mengumumkan nama lokal selama sesi aktif.
 

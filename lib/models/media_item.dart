@@ -98,6 +98,7 @@ class ShareSession {
     this.direct = '',
     this.qrBytes,
     this.write = false,
+    this.mode = '',
   });
 
   final String url;
@@ -105,6 +106,7 @@ class ShareSession {
   final String direct;
   final Uint8List? qrBytes;
   final bool write;
+  final String mode;
 
   bool get isOnline => url.startsWith('http');
   bool get hasError => url.isNotEmpty && !isOnline;
@@ -125,6 +127,7 @@ class ShareSession {
       direct: (json['direct'] as String?) ?? '',
       qrBytes: qr,
       write: json['write'] == true,
+      mode: (json['mode'] as String?) ?? '',
     );
   }
 
@@ -133,7 +136,26 @@ class ShareSession {
       pin == other.pin &&
       direct == other.direct &&
       write == other.write &&
+      mode == other.mode &&
       (qrBytes?.length ?? 0) == (other.qrBytes?.length ?? 0);
+}
+
+class SavedMediaResult {
+  const SavedMediaResult({
+    required this.uri,
+    required this.name,
+    required this.album,
+  });
+
+  final String uri;
+  final String name;
+  final String album;
+
+  factory SavedMediaResult.fromJson(Map<String, dynamic> json) => SavedMediaResult(
+        uri: (json['uri'] as String?) ?? '',
+        name: (json['name'] as String?) ?? '',
+        album: (json['album'] as String?) ?? '',
+      );
 }
 
 class AlbumGroup {

@@ -432,7 +432,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 session: _session,
                 editMode: _editMode,
                 starting: _starting,
-                plannedAddress: s.mdns ? 'http://${s.hostName}.local' : 'Alamat IP (mDNS dimatikan)',
+                plannedAddress: s.networkMode == ShareNetworkMode.hotspot
+                    ? 'Alamat IP Hotspot'
+                    : s.mdns
+                        ? 'http://${s.hostName}.local'
+                        : 'Alamat IP (mDNS dimatikan)',
                 onEditChanged: (v) {
                   setState(() => _editMode = v);
                   setModalState(() {});
@@ -448,6 +452,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     port: s.port,
                     minutes: s.sessionMinutes,
                     mdns: s.mdns,
+                    networkMode: s.networkMode.name,
                   );
                   _startTimer = Timer(const Duration(milliseconds: 6500), () {
                     if (mounted && _starting) {

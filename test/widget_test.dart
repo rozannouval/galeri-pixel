@@ -6,8 +6,10 @@ import 'package:gapix/main.dart';
 import 'package:gapix/models/media_item.dart';
 import 'package:gapix/services/gallery_channel.dart';
 import 'package:gapix/state/app_settings.dart';
+import 'package:gapix/utils/color_matrix.dart';
 import 'package:gapix/widgets/cookie_petal_tile.dart';
 import 'package:gapix/widgets/media_viewer_screen.dart';
+import 'package:gapix/widgets/photo_editor_screen.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +30,8 @@ class FakeGalleryBackend implements GalleryBackend {
   String? lastHost;
   int? lastPort;
   int? lastMinutes;
+  String? lastNetworkMode;
+  Map<String, dynamic>? lastSavedPayload;
 
   @override
   Future<GallerySnapshot> read() async => GallerySnapshot(
@@ -69,19 +73,24 @@ class FakeGalleryBackend implements GalleryBackend {
     int port = 0,
     int minutes = 120,
     bool mdns = true,
+    String networkMode = 'otomatis',
   }) async {
     lastStart = start;
     lastEdit = edit;
     lastHost = host;
     lastPort = port;
     lastMinutes = minutes;
+    lastNetworkMode = networkMode;
     currentSession = start
         ? ShareSession(
-            url: 'http://$host.local:2026',
+            url: networkMode == 'hotspot'
+                ? 'http://192.168.43.1:2026'
+                : 'http://$host.local:2026',
             pin: '0429',
-            direct: 'http://192.168.1.25:2026',
+            direct: 'http://192.168.43.1:2026',
             qrBytes: _tinyPng,
             write: edit,
+            mode: networkMode == 'hotspot' ? 'hotspot' : 'wifi',
           )
         : const ShareSession();
   }
@@ -99,6 +108,16 @@ class FakeGalleryBackend implements GalleryBackend {
   }
 
   @override
+  Future<SavedMediaResult> saveEdited(Map<String, dynamic> payload) async {
+    lastSavedPayload = Map<String, dynamic>.from(payload);
+    return const SavedMediaResult(
+      uri: 'content://media/999',
+      name: 'pantai_bali_edit_20261229_180000.jpg',
+      album: 'DCIM/Camera/',
+    );
+  }
+
+  @override
   Future<void> openGeo(double lat, double lon) async => actions.add('geo');
 
   @override
@@ -106,8 +125,8 @@ class FakeGalleryBackend implements GalleryBackend {
 
   @override
   Future<AppInfo> appInfo() async => const AppInfo(
-        version: '3.2.0',
-        build: 5,
+        version: '3.3.0',
+        build: 6,
         package: 'id.localgallery.lan',
         sdk: 35,
         android: '15',
@@ -164,6 +183,25 @@ Future<(FakeGalleryBackend, AppSettings)> _boot(WidgetTester tester) async {
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('id_ID');
+  });
+
+  group('PhotoColorMatrix & straightenScale', () {
+    test('compose returns identity when all values are neutral', () {
+      final m = PhotoColorMatrix.compose();
+      expect(m, equals(PhotoColorMatrix.identity()));
+    });
+
+    test('compose modifies matrix when brightness or preset changes', () {
+      final b = PhotoColorMatrix.compose(brightness: 0.4);
+      expect(b[4], greaterThan(0));
+      final bw = PhotoColorMatrix.compose(preset: FilterPreset.bw);
+      expect(bw, isNot(equals(PhotoColorMatrix.identity())));
+    });
+
+    test('straightenScale is 1.0 at 0 deg and > 1.0 when rotated', () {
+      expect(PhotoColorMatrix.straightenScale(1000, 800, 0), closeTo(1.0, 0.0001));
+      expect(PhotoColorMatrix.straightenScale(1000, 800, 15), greaterThan(1.1));
+    });
   });
 
   testWidgets('Selection, search, tabs, viewer paging, and sharing sheet', (tester) async {
@@ -234,14 +272,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewerScreen), findsNothing);
 
-    // Sharing sheet uses the custom domain/port/duration from settings.
+    // Sharing sheet uses custom domain/port/duration/mode from settings.
     settings.setHostName('rumah');
     settings.setPort(8080);
     settings.setSessionMinutes(60);
+    settings.setNetworkMode(ShareNetworkMode.hotspot);
     await tester.tap(find.text('Bagikan'));
     await tester.pumpAndSettle();
     expect(find.text('Bagikan via Wi-Fi'), findsOneWidget);
-    expect(find.text('Alamat: http://rumah.local'), findsOneWidget);
+    expect(find.text('Alamat: Alamat IP Hotspot'), findsOneWidget);
 
     await tester.tap(find.byType(SwitchListTile));
     await tester.pumpAndSettle();
@@ -254,9 +293,13 @@ void main() {
     expect(backend.lastHost, 'rumah');
     expect(backend.lastPort, 8080);
     expect(backend.lastMinutes, 60);
-    expect(find.text('http://rumah.local:2026'), findsOneWidget);
+    expect(backend.lastNetworkMode, 'hotspot');
+    expect(find.text('Hotspot HP'), findsOneWidget);
+    expect(find.text('http://192.168.43.1:2026'), findsOneWidget);
     expect(find.text('PIN 0429'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Hentikan sesi'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Hentikan sesi'));
     await tester.pumpAndSettle();
     expect(backend.lastStart, isFalse);
@@ -264,21 +307,45 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Viewer actions: favorite, details menu, share, edit, delete', (tester) async {
+  testWidgets('Viewer actions: favorite, details menu, share, in-app editor, delete',
+      (tester) async {
     final (backend, settings) = await _boot(tester);
 
     await tester.tap(find.byType(CookiePetalTile).first);
     await tester.pumpAndSettle();
 
-    // Action bar buttons are present.
     for (final label in ['Bagikan', 'Edit', 'Favorit', 'Hapus']) {
       expect(find.text(label), findsOneWidget);
     }
 
     await tester.tap(find.text('Bagikan'));
-    await tester.tap(find.text('Edit'));
     await tester.pump();
-    expect(backend.actions, containsAll(['send:i1', 'edit:i1']));
+    expect(backend.actions, contains('send:i1'));
+
+    // Edit opens the in-app PhotoEditorScreen.
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoEditorScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Putar 90°'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sesuaikan'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Slider), const Offset(80, 0));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Simpan salinan'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoEditorScreen), findsNothing);
+    expect(backend.lastSavedPayload, isNotNull);
+    expect(backend.lastSavedPayload!['rotateTurns'], 1);
+    expect(
+      backend.lastSavedPayload!['matrix'],
+      isNot(equals(PhotoColorMatrix.identity())),
+    );
+    expect(backend.lastSavedPayload!['cropLeft'], 0.0);
+    expect(backend.lastSavedPayload!['cropRight'], 1.0);
+    expect(find.textContaining('Salinan tersimpan:'), findsOneWidget);
 
     await tester.tap(find.text('Favorit'));
     await tester.pumpAndSettle();
@@ -311,7 +378,8 @@ void main() {
     expect(settings.isFavorite('i1'), isFalse);
   });
 
-  testWidgets('Favorites album and settings screen', (tester) async {
+  testWidgets('Favorites album and settings screen including network mode',
+      (tester) async {
     final (_, settings) = await _boot(tester);
     settings.setFavorites(['i2'], true);
     await tester.pumpAndSettle();
@@ -339,6 +407,13 @@ void main() {
     await tester.tap(find.text('Terang'));
     await tester.pumpAndSettle();
     expect(settings.themeMode, ThemeMode.light);
+
+    await tester.scrollUntilVisible(find.text('Mode jaringan'), 300);
+    await tester.tap(find.text('Mode jaringan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hotspot HP saja'));
+    await tester.pumpAndSettle();
+    expect(settings.networkMode, ShareNetworkMode.hotspot);
 
     await tester.scrollUntilVisible(find.text('Nama domain'), 300);
     await tester.tap(find.text('Nama domain'));

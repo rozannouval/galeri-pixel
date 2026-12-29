@@ -24,11 +24,13 @@ abstract class GalleryBackend {
     int port = 0,
     int minutes = 120,
     bool mdns = true,
+    String networkMode = 'otomatis',
   });
   Future<ShareSession> session();
 
   /// Returns true when the action completed (or was approved by the user).
   Future<bool> action(String op, List<String> ids);
+  Future<SavedMediaResult> saveEdited(Map<String, dynamic> payload);
   Future<void> openGeo(double lat, double lon);
   Future<int> clearCache();
   Future<AppInfo> appInfo();
@@ -99,6 +101,7 @@ class MethodChannelGalleryBackend implements GalleryBackend {
     int port = 0,
     int minutes = 120,
     bool mdns = true,
+    String networkMode = 'otomatis',
   }) async {
     await _channel.invokeMethod<void>('server', {
       'start': start,
@@ -107,6 +110,7 @@ class MethodChannelGalleryBackend implements GalleryBackend {
       'port': port,
       'minutes': minutes,
       'mdns': mdns,
+      'networkMode': networkMode,
     });
   }
 
@@ -124,6 +128,15 @@ class MethodChannelGalleryBackend implements GalleryBackend {
       'ids': ids,
     });
     return ok ?? false;
+  }
+
+  @override
+  Future<SavedMediaResult> saveEdited(Map<String, dynamic> payload) async {
+    final raw = await _channel.invokeMethod<String>('saveEdited', payload);
+    if (raw == null || raw.isEmpty) {
+      throw StateError('Gagal menyimpan hasil edit.');
+    }
+    return SavedMediaResult.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
   @override

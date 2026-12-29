@@ -7,6 +7,16 @@ enum GroupMode { hari, bulan, tanpa }
 
 enum GridSize { kecil, sedang, besar }
 
+enum ShareNetworkMode { otomatis, wifi, hotspot }
+
+extension ShareNetworkModeLabel on ShareNetworkMode {
+  String get label => switch (this) {
+        ShareNetworkMode.otomatis => 'Otomatis (Wi-Fi / Hotspot)',
+        ShareNetworkMode.wifi => 'Wi-Fi saja',
+        ShareNetworkMode.hotspot => 'Hotspot HP saja',
+      };
+}
+
 extension SortModeLabel on SortMode {
   String get label => switch (this) {
         SortMode.terbaru => 'Terbaru dulu',
@@ -58,6 +68,7 @@ class AppSettings extends ChangeNotifier {
     port = _prefs.getInt('port') ?? 0;
     sessionMinutes = _prefs.getInt('sessionMinutes') ?? 120;
     manageDefault = _prefs.getBool('manageDefault') ?? false;
+    networkMode = _enum(ShareNetworkMode.values, 'networkMode', ShareNetworkMode.otomatis);
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
   }
 
@@ -88,6 +99,7 @@ class AppSettings extends ChangeNotifier {
   late int port;
   late int sessionMinutes;
   late bool manageDefault;
+  late ShareNetworkMode networkMode;
   late Set<String> favorites;
 
   T _enum<T extends Enum>(List<T> values, String key, T fallback) {
@@ -187,6 +199,12 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  void setNetworkMode(ShareNetworkMode v) {
+    networkMode = v;
+    _prefs.setString('networkMode', v.name);
+    _changed();
+  }
+
   bool isFavorite(String id) => favorites.contains(id);
 
   void setFavorites(Iterable<String> ids, bool value) {
@@ -222,6 +240,7 @@ class AppSettings extends ChangeNotifier {
     port = 0;
     sessionMinutes = 120;
     manageDefault = false;
+    networkMode = ShareNetworkMode.otomatis;
     _changed();
   }
 }

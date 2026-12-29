@@ -1,0 +1,1204 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/media_item.dart';
+import '../services/gallery_channel.dart';
+import '../utils/color_matrix.dart';
+
+enum _EditorTab { pangkas, sesuaikan, filter, markup }
+
+enum _AdjustKey {
+  kecerahan,
+  kontras,
+  saturasi,
+  kehangatan,
+  sorotan,
+  bayangan,
+  vignette,
+}
+
+enum _AspectChoice { bebas, asli, r1x1, r4x3, r3x4, r16x9, r9x16 }
+
+extension _AdjustMeta on _AdjustKey {
+  String get label => switch (this) {
+        _AdjustKey.kecerahan => 'Kecerahan',
+        _AdjustKey.kontras => 'Kontras',
+        _AdjustKey.saturasi => 'Saturasi',
+        _AdjustKey.kehangatan => 'Kehangatan',
+        _AdjustKey.sorotan => 'Sorotan',
+        _AdjustKey.bayangan => 'Bayangan',
+        _AdjustKey.vignette => 'Vignette',
+      };
+
+  IconData get icon => switch (this) {
+        _AdjustKey.kecerahan => Icons.brightness_6_outlined,
+        _AdjustKey.kontras => Icons.contrast_rounded,
+        _AdjustKey.saturasi => Icons.palette_outlined,
+        _AdjustKey.kehangatan => Icons.thermostat_rounded,
+        _AdjustKey.sorotan => Icons.wb_sunny_outlined,
+        _AdjustKey.bayangan => Icons.brightness_low_outlined,
+        _AdjustKey.vignette => Icons.vignette_outlined,
+      };
+
+  double get min => this == _AdjustKey.vignette ? 0.0 : -1.0;
+}
+
+extension _AspectMeta on _AspectChoice {
+  String get label => switch (this) {
+        _AspectChoice.bebas => 'Bebas',
+        _AspectChoice.asli => 'Asli',
+        _AspectChoice.r1x1 => '1:1',
+        _AspectChoice.r4x3 => '4:3',
+        _AspectChoice.r3x4 => '3:4',
+        _AspectChoice.r16x9 => '16:9',
+        _AspectChoice.r9x16 => '9:16',
+      };
+
+  double? ratioFor(double imageAspect) => switch (this) {
+        _AspectChoice.bebas => null,
+        _AspectChoice.asli => imageAspect,
+        _AspectChoice.r1x1 => 1.0,
+        _AspectChoice.r4x3 => 4.0 / 3.0,
+        _AspectChoice.r3x4 => 3.0 / 4.0,
+        _AspectChoice.r16x9 => 16.0 / 9.0,
+        _AspectChoice.r9x16 => 9.0 / 16.0,
+      };
+}
+
+class _MarkupStroke {
+  _MarkupStroke({
+    required this.color,
+    required this.widthRatio,
+    required this.alpha,
+    required this.points,
+  });
+
+  final int color;
+  final double widthRatio;
+  final double alpha;
+  final List<Offset> points;
+
+  Map<String, dynamic> toPayload() => {
+        'color': color,
+        'width': widthRatio,
+        'alpha': alpha,
+        'points': [
+          for (final p in points) [p.dx.clamp(0.0, 1.0), p.dy.clamp(0.0, 1.0)],
+        ],
+      };
+}
+
+class PhotoEditorScreen extends StatefulWidget {
+  const PhotoEditorScreen({
+    super.key,
+    required this.item,
+    required this.backend,
+  });
+
+  final MediaItem item;
+  final GalleryBackend backend;
+
+  @override
+  State<PhotoEditorScreen> createState() => _PhotoEditorScreenState();
+}
+
+class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
+  static const Color _bg = Color(0xFF000000);
+  static const Color _tileIdle = Color(0xFF261B38);
+  static const Color _tileActive = Color(0xFF4D3477);
+  static const List<Color> _swatches = [
+    Color(0xFFFFFFFF),
+    Color(0xFFFFA4CA),
+    Color(0xFFFF5252),
+    Color(0xFFFFD740),
+    Color(0xFF69F0AE),
+    Color(0xFF40C4FF),
+    Color(0xFF000000),
+  ];
+
+  _EditorTab _tab = _EditorTab.pangkas;
+  _AdjustKey _adjustKey = _AdjustKey.kecerahan;
+  _AspectChoice _aspect = _AspectChoice.bebas;
+  bool _straightenOpen = false;
+  bool _saving = false;
+  bool _draggingCrop = false;
+
+  // Geometry state (normalized crop in post-rotate/flip/straighten space).
+  int _rotateTurns = 0;
+  bool _flipH = false;
+  double _straighten = 0.0;
+  Rect _crop = const Rect.fromLTWH(0, 0, 1, 1);
+
+  // Image natural aspect ratio (resolved from ImageStream).
+  double _rawAspect = 4 / 3;
+  ImageStream? _infoStream;
+  ImageStreamListener? _infoListener;
+
+  // Adjustments & Filter.
+  final Map<_AdjustKey, double> _adj = {
+    for (final k in _AdjustKey.values) k: 0.0,
+  };
+  FilterPreset _preset = FilterPreset.asli;
+
+  // Markup.
+  final List<_MarkupStroke> _strokes = [];
+  _MarkupStroke? _activeStroke;
+  bool _highlighter = false;
+  Color _brushColor = _swatches[1];
+  double _brushSize = 0.014;
+
+  // Drag tracking for crop handles.
+  String? _activeHandle;
+
+  double get _geoAspect => (_rotateTurns % 2 == 0) ? _rawAspect : (1.0 / _rawAspect);
+
+  bool get _isDirty {
+    if (_rotateTurns != 0 || _flipH || _straighten.abs() > 0.05) return true;
+    if ((_crop.left > 0.005) ||
+        (_crop.top > 0.005) ||
+        (_crop.right < 0.995) ||
+        (_crop.bottom < 0.995)) {
+      return true;
+    }
+    if (_preset != FilterPreset.asli) return true;
+    if (_adj.values.any((v) => v.abs() > 0.005)) return true;
+    if (_strokes.isNotEmpty) return true;
+    return false;
+  }
+
+  List<double> _currentMatrix() => PhotoColorMatrix.compose(
+        brightness: _adj[_AdjustKey.kecerahan]!,
+        contrast: _adj[_AdjustKey.kontras]!,
+        saturation: _adj[_AdjustKey.saturasi]!,
+        warmth: _adj[_AdjustKey.kehangatan]!,
+        highlights: _adj[_AdjustKey.sorotan]!,
+        shadows: _adj[_AdjustKey.bayangan]!,
+        preset: _preset,
+      );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_infoStream == null) {
+      final provider = GapixImageProvider(
+        backend: widget.backend,
+        id: widget.item.id,
+        full: true,
+        size: 1600,
+      );
+      final stream = provider.resolve(createLocalImageConfiguration(context));
+      final listener = ImageStreamListener((info, _) {
+        final w = info.image.width.toDouble();
+        final h = info.image.height.toDouble();
+        if (w > 0 && h > 0 && mounted) {
+          setState(() => _rawAspect = w / h);
+        }
+      });
+      stream.addListener(listener);
+      _infoStream = stream;
+      _infoListener = listener;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_infoStream != null && _infoListener != null) {
+      _infoStream!.removeListener(_infoListener!);
+    }
+    super.dispose();
+  }
+
+  void _resetAll() {
+    setState(() {
+      _rotateTurns = 0;
+      _flipH = false;
+      _straighten = 0.0;
+      _crop = const Rect.fromLTWH(0, 0, 1, 1);
+      _aspect = _AspectChoice.bebas;
+      _preset = FilterPreset.asli;
+      for (final k in _AdjustKey.values) {
+        _adj[k] = 0.0;
+      }
+      _strokes.clear();
+      _activeStroke = null;
+      _straightenOpen = false;
+    });
+  }
+
+  void _rotate90() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      // Rotate CCW matching the reference icon (turns 3 == -90° / +270°).
+      _rotateTurns = (_rotateTurns + 1) % 4;
+      _crop = const Rect.fromLTWH(0, 0, 1, 1);
+      if (_aspect != _AspectChoice.bebas) _applyAspect(_aspect);
+    });
+  }
+
+  void _applyAspect(_AspectChoice choice) {
+    setState(() {
+      _aspect = choice;
+      final target = choice.ratioFor(_geoAspect);
+      if (target == null) return;
+      final normRatio = target / _geoAspect; // normalized width / height
+      double w = _crop.width;
+      double h = _crop.height;
+      if (w / h > normRatio) {
+        w = h * normRatio;
+      } else {
+        h = w / normRatio;
+      }
+      w = w.clamp(0.15, 1.0);
+      h = h.clamp(0.15, 1.0);
+      final cx = _crop.center.dx.clamp(w / 2, 1.0 - w / 2);
+      final cy = _crop.center.dy.clamp(h / 2, 1.0 - h / 2);
+      _crop = Rect.fromCenter(center: Offset(cx, cy), width: w, height: h);
+    });
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (!_isDirty || _saving) return true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Buang perubahan?'),
+        content: const Text('Editan yang belum disimpan akan hilang.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Lanjut edit'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Buang'),
+          ),
+        ],
+      ),
+    );
+    return discard == true;
+  }
+
+  Future<void> _saveCopy() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final saved = await widget.backend.saveEdited({
+        'id': widget.item.id,
+        'matrix': _currentMatrix(),
+        'cropLeft': _crop.left,
+        'cropTop': _crop.top,
+        'cropRight': _crop.right,
+        'cropBottom': _crop.bottom,
+        'rotateTurns': _rotateTurns,
+        'straighten': _straighten,
+        'flipH': _flipH,
+        'vignette': _adj[_AdjustKey.vignette]!,
+        'strokes': [for (final st in _strokes) st.toPayload()],
+      });
+      if (!mounted) return;
+      Navigator.of(context).pop(saved);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Gagal menyimpan: $e')),
+        );
+    }
+  }
+
+  String _hitTestCrop(Offset local, Rect imgRect) {
+    final cropRect = Rect.fromLTRB(
+      imgRect.left + _crop.left * imgRect.width,
+      imgRect.top + _crop.top * imgRect.height,
+      imgRect.left + _crop.right * imgRect.width,
+      imgRect.top + _crop.bottom * imgRect.height,
+    );
+    const tol = 28.0;
+    if ((local - cropRect.topLeft).distance <= tol) return 'tl';
+    if ((local - cropRect.topRight).distance <= tol) return 'tr';
+    if ((local - cropRect.bottomLeft).distance <= tol) return 'bl';
+    if ((local - cropRect.bottomRight).distance <= tol) return 'br';
+    if (cropRect.contains(local)) return 'move';
+    return '';
+  }
+
+  void _updateCrop(Offset delta, Rect imgRect) {
+    final dx = delta.dx / math.max(1.0, imgRect.width);
+    final dy = delta.dy / math.max(1.0, imgRect.height);
+    const minSize = 0.12;
+    var l = _crop.left;
+    var t = _crop.top;
+    var r = _crop.right;
+    var b = _crop.bottom;
+
+    switch (_activeHandle) {
+      case 'move':
+        final w = r - l;
+        final h = b - t;
+        l = (l + dx).clamp(0.0, 1.0 - w);
+        t = (t + dy).clamp(0.0, 1.0 - h);
+        r = l + w;
+        b = t + h;
+      case 'tl':
+        l = (l + dx).clamp(0.0, r - minSize);
+        t = (t + dy).clamp(0.0, b - minSize);
+      case 'tr':
+        r = (r + dx).clamp(l + minSize, 1.0);
+        t = (t + dy).clamp(0.0, b - minSize);
+      case 'bl':
+        l = (l + dx).clamp(0.0, r - minSize);
+        b = (b + dy).clamp(t + minSize, 1.0);
+      case 'br':
+        r = (r + dx).clamp(l + minSize, 1.0);
+        b = (b + dy).clamp(t + minSize, 1.0);
+      default:
+        return;
+    }
+
+    final lockedRatio = _aspect.ratioFor(_geoAspect);
+    if (lockedRatio != null && _activeHandle != 'move') {
+      final normRatio = lockedRatio / _geoAspect;
+      var w = r - l;
+      var h = w / normRatio;
+      if (h > 1.0) {
+        h = 1.0;
+        w = h * normRatio;
+      }
+      if (h < minSize) {
+        h = minSize;
+        w = h * normRatio;
+      }
+      if (_activeHandle == 'tl') {
+        l = (r - w).clamp(0.0, r - minSize);
+        t = (b - h).clamp(0.0, b - minSize);
+      } else if (_activeHandle == 'tr') {
+        r = (l + w).clamp(l + minSize, 1.0);
+        t = (b - h).clamp(0.0, b - minSize);
+      } else if (_activeHandle == 'bl') {
+        l = (r - w).clamp(0.0, r - minSize);
+        b = (t + h).clamp(t + minSize, 1.0);
+      } else if (_activeHandle == 'br') {
+        r = (l + w).clamp(l + minSize, 1.0);
+        b = (t + h).clamp(t + minSize, 1.0);
+      }
+    }
+
+    setState(() => _crop = Rect.fromLTRB(l, t, r, b));
+  }
+
+  Rect _fitImageRect(Size box) {
+    final availW = math.max(1.0, box.width - 28);
+    final availH = math.max(1.0, box.height - 16);
+    final ar = _geoAspect;
+    double w = availW;
+    double h = w / ar;
+    if (h > availH) {
+      h = availH;
+      w = h * ar;
+    }
+    return Rect.fromCenter(
+      center: Offset(box.width / 2, box.height / 2),
+      width: w,
+      height: h,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final matrix = _currentMatrix();
+    final vignette = _adj[_AdjustKey.vignette]!;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _confirmDiscard()) nav.pop();
+      },
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: _bg,
+        ),
+        child: Scaffold(
+          backgroundColor: _bg,
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildTopBar(scheme),
+                _buildQuickTransformRow(scheme),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final box = Size(constraints.maxWidth, constraints.maxHeight);
+                      final imgRect = _fitImageRect(box);
+                      final cropPx = Rect.fromLTRB(
+                        imgRect.left + _crop.left * imgRect.width,
+                        imgRect.top + _crop.top * imgRect.height,
+                        imgRect.left + _crop.right * imgRect.width,
+                        imgRect.top + _crop.bottom * imgRect.height,
+                      );
+                      final sScale = _straighten.abs() > 0.01
+                          ? PhotoColorMatrix.straightenScale(
+                              imgRect.width,
+                              imgRect.height,
+                              _straighten,
+                            )
+                          : 1.0;
+
+                      Widget imageLayer = ColorFiltered(
+                        colorFilter: ColorFilter.matrix(matrix),
+                        child: Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..rotateZ(_straighten * math.pi / 180.0)
+                            ..scaleByDouble(sScale, sScale, 1.0, 1.0),
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()
+                              ..rotateZ(_rotateTurns * math.pi / 2.0)
+                              ..scaleByDouble(_flipH ? -1.0 : 1.0, 1.0, 1.0, 1.0),
+                            child: Image(
+                              image: GapixImageProvider(
+                                backend: widget.backend,
+                                id: widget.item.id,
+                                full: true,
+                                size: 1600,
+                              ),
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, _, _) => Image(
+                                image: GapixImageProvider(
+                                  backend: widget.backend,
+                                  id: widget.item.id,
+                                  size: 400,
+                                ),
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (d) {
+                          if (_tab == _EditorTab.pangkas) {
+                            final hit = _hitTestCrop(d.localPosition, imgRect);
+                            if (hit.isNotEmpty) {
+                              setState(() {
+                                _activeHandle = hit;
+                                _draggingCrop = true;
+                              });
+                            }
+                          } else if (_tab == _EditorTab.markup) {
+                            if (!cropPx.contains(d.localPosition)) return;
+                            final norm = Offset(
+                              ((d.localPosition.dx - cropPx.left) / cropPx.width)
+                                  .clamp(0.0, 1.0),
+                              ((d.localPosition.dy - cropPx.top) / cropPx.height)
+                                  .clamp(0.0, 1.0),
+                            );
+                            final stroke = _MarkupStroke(
+                              color: _brushColor.toARGB32(),
+                              widthRatio: _highlighter ? _brushSize * 2.2 : _brushSize,
+                              alpha: _highlighter ? 0.42 : 1.0,
+                              points: [norm],
+                            );
+                            setState(() {
+                              _activeStroke = stroke;
+                              _strokes.add(stroke);
+                            });
+                          }
+                        },
+                        onPanUpdate: (d) {
+                          if (_tab == _EditorTab.pangkas && _activeHandle != null) {
+                            _updateCrop(d.delta, imgRect);
+                          } else if (_tab == _EditorTab.markup && _activeStroke != null) {
+                            final norm = Offset(
+                              ((d.localPosition.dx - cropPx.left) / cropPx.width)
+                                  .clamp(0.0, 1.0),
+                              ((d.localPosition.dy - cropPx.top) / cropPx.height)
+                                  .clamp(0.0, 1.0),
+                            );
+                            setState(() => _activeStroke!.points.add(norm));
+                          }
+                        },
+                        onPanEnd: (_) {
+                          if (_tab == _EditorTab.pangkas) {
+                            setState(() {
+                              _activeHandle = null;
+                              _draggingCrop = false;
+                            });
+                          } else if (_tab == _EditorTab.markup) {
+                            setState(() => _activeStroke = null);
+                          }
+                        },
+                        child: Stack(
+                          children: [
+                            Positioned.fromRect(
+                              rect: imgRect,
+                              child: ClipRect(child: imageLayer),
+                            ),
+                            if (vignette > 0.01)
+                              Positioned.fromRect(
+                                rect: cropPx,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: RadialGradient(
+                                        radius: 0.72,
+                                        colors: [
+                                          Colors.transparent,
+                                          Colors.transparent,
+                                          Color.fromRGBO(
+                                            0,
+                                            0,
+                                            0,
+                                            (vignette * 0.75).clamp(0.0, 0.85),
+                                          ),
+                                        ],
+                                        stops: const [0.0, 0.45, 1.0],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (_strokes.isNotEmpty)
+                              Positioned.fromRect(
+                                rect: cropPx,
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: _MarkupPainter(_strokes),
+                                  ),
+                                ),
+                              ),
+                            if (_tab == _EditorTab.pangkas)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: _CropOverlayPainter(
+                                      imageRect: imgRect,
+                                      cropRect: cropPx,
+                                      showGrid: _draggingCrop || _straightenOpen,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                _buildSliderArea(scheme),
+                _buildToolStrip(scheme),
+                _buildCategoryBar(scheme),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Tutup',
+            color: Colors.white,
+            onPressed: () async {
+              final nav = Navigator.of(context);
+              if (await _confirmDiscard()) nav.pop();
+            },
+            icon: const Icon(Icons.close_rounded, size: 26),
+          ),
+          const Spacer(),
+          if (_isDirty)
+            FilledButton(
+              onPressed: _saving ? null : _saveCopy,
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.primaryContainer,
+                foregroundColor: scheme.onPrimaryContainer,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+              ),
+              child: _saving
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    )
+                  : const Text('Simpan salinan'),
+            ),
+          PopupMenuButton<String>(
+            tooltip: 'Opsi lainnya',
+            iconColor: Colors.white,
+            onSelected: (v) async {
+              if (v == 'reset') {
+                _resetAll();
+              } else if (v == 'external') {
+                await widget.backend.action('edit', [widget.item.id]);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'reset',
+                child: ListTile(
+                  leading: Icon(Icons.restart_alt_rounded),
+                  title: Text('Setel ulang semua'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'external',
+                child: ListTile(
+                  leading: Icon(Icons.open_in_new_rounded),
+                  title: Text('Edit dengan aplikasi lain…'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickTransformRow(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+      child: Row(
+        children: [
+          _TonalIconPill(
+            icon: Icons.straighten_rounded,
+            tooltip: 'Luruskan',
+            active: _straightenOpen || _straighten.abs() > 0.05,
+            onTap: () => setState(() {
+              _tab = _EditorTab.pangkas;
+              _straightenOpen = !_straightenOpen;
+            }),
+          ),
+          const Spacer(),
+          PopupMenuButton<_AspectChoice>(
+            tooltip: 'Rasio aspek',
+            initialValue: _aspect,
+            onSelected: _applyAspect,
+            itemBuilder: (_) => [
+              for (final c in _AspectChoice.values)
+                PopupMenuItem(value: c, child: Text(c.label)),
+            ],
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: _aspect != _AspectChoice.bebas ? _tileActive : _tileIdle,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.crop_rounded, color: Colors.white, size: 20),
+                  if (_aspect != _AspectChoice.bebas) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      _aspect.label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 2),
+                  const Icon(Icons.expand_more_rounded, color: Colors.white70, size: 18),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _TonalIconPill(
+            icon: Icons.flip_rounded,
+            tooltip: 'Cermin horizontal',
+            active: _flipH,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _flipH = !_flipH);
+            },
+          ),
+          const SizedBox(width: 8),
+          _TonalIconPill(
+            icon: Icons.rotate_90_degrees_ccw_rounded,
+            tooltip: 'Putar 90°',
+            active: _rotateTurns != 0,
+            onTap: _rotate90,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSliderArea(ColorScheme scheme) {
+    if (_tab == _EditorTab.pangkas && _straightenOpen) {
+      return _buildSlider(
+        label: 'Luruskan',
+        valueText: '${_straighten >= 0 ? "+" : ""}${_straighten.toStringAsFixed(1)}°',
+        min: -45,
+        max: 45,
+        value: _straighten,
+        accent: scheme.primary,
+        onChanged: (v) => setState(() => _straighten = v),
+        onReset: () => setState(() => _straighten = 0),
+      );
+    }
+    if (_tab == _EditorTab.sesuaikan) {
+      final val = _adj[_adjustKey]!;
+      return _buildSlider(
+        label: _adjustKey.label,
+        valueText: '${(val * 100).round()}',
+        min: _adjustKey.min,
+        max: 1.0,
+        value: val,
+        accent: scheme.primary,
+        onChanged: (v) => setState(() => _adj[_adjustKey] = v),
+        onReset: () => setState(() => _adj[_adjustKey] = 0),
+      );
+    }
+    if (_tab == _EditorTab.markup) {
+      return _buildSlider(
+        label: _highlighter ? 'Ukuran stabilo' : 'Ukuran pena',
+        valueText: '${(_brushSize * 1000).round()}',
+        min: 0.005,
+        max: 0.04,
+        value: _brushSize,
+        accent: _brushColor == Colors.black ? scheme.primary : _brushColor,
+        onChanged: (v) => setState(() => _brushSize = v),
+        onReset: null,
+      );
+    }
+    return const SizedBox(height: 12);
+  }
+
+  Widget _buildSlider({
+    required String label,
+    required String valueText,
+    required double min,
+    required double max,
+    required double value,
+    required Color accent,
+    required ValueChanged<double> onChanged,
+    VoidCallback? onReset,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 4, 10, 0),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 50,
+            child: Text(
+              valueText,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                activeTrackColor: accent,
+                thumbColor: accent,
+                inactiveTrackColor: Colors.white24,
+                trackHeight: 4,
+              ),
+              child: Slider(
+                min: min,
+                max: max,
+                value: value.clamp(min, max),
+                onChanged: onChanged,
+              ),
+            ),
+          ),
+          if (onReset != null)
+            IconButton(
+              tooltip: 'Reset $label',
+              color: Colors.white70,
+              iconSize: 20,
+              onPressed: onReset,
+              icon: const Icon(Icons.replay_rounded),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolStrip(ColorScheme scheme) {
+    final children = <Widget>[];
+    switch (_tab) {
+      case _EditorTab.pangkas:
+        for (final c in _AspectChoice.values) {
+          children.add(_ToolTile(
+            label: c.label,
+            icon: Icons.crop_rounded,
+            active: _aspect == c,
+            onTap: () => _applyAspect(c),
+          ));
+        }
+      case _EditorTab.sesuaikan:
+        for (final k in _AdjustKey.values) {
+          final active = _adjustKey == k;
+          final modified = _adj[k]!.abs() > 0.005;
+          children.add(_ToolTile(
+            label: k.label,
+            icon: k.icon,
+            active: active,
+            dot: modified,
+            onTap: () => setState(() => _adjustKey = k),
+          ));
+        }
+      case _EditorTab.filter:
+        for (final p in FilterPreset.values) {
+          children.add(_ToolTile(
+            label: p.label,
+            icon: Icons.auto_awesome_outlined,
+            active: _preset == p,
+            onTap: () => setState(() => _preset = p),
+          ));
+        }
+      case _EditorTab.markup:
+        children.add(_ToolTile(
+          label: 'Pena',
+          icon: Icons.edit_rounded,
+          active: !_highlighter,
+          onTap: () => setState(() => _highlighter = false),
+        ));
+        children.add(_ToolTile(
+          label: 'Stabilo',
+          icon: Icons.highlight_rounded,
+          active: _highlighter,
+          onTap: () => setState(() => _highlighter = true),
+        ));
+        for (final col in _swatches) {
+          final selected = _brushColor.toARGB32() == col.toARGB32();
+          children.add(Padding(
+            padding: const EdgeInsets.only(right: 10, top: 20),
+            child: GestureDetector(
+              onTap: () => setState(() => _brushColor = col),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: col,
+                  border: Border.all(
+                    color: selected ? scheme.tertiary : Colors.white38,
+                    width: selected ? 3 : 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ));
+        }
+        children.add(_ToolTile(
+          label: 'Urung',
+          icon: Icons.undo_rounded,
+          active: false,
+          onTap: _strokes.isEmpty
+              ? () {}
+              : () => setState(() => _strokes.removeLast()),
+        ));
+        children.add(_ToolTile(
+          label: 'Hapus',
+          icon: Icons.delete_sweep_outlined,
+          active: false,
+          onTap: _strokes.isEmpty ? () {} : () => setState(_strokes.clear),
+        ));
+    }
+
+    return SizedBox(
+      height: 86,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        children: children,
+      ),
+    );
+  }
+
+  Widget _buildCategoryBar(ColorScheme scheme) {
+    Widget tabPill(_EditorTab tab, String label) {
+      final selected = _tab == tab;
+      return InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () => setState(() {
+          _tab = tab;
+          if (tab != _EditorTab.pangkas) _straightenOpen = false;
+        }),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: selected ? Border.all(color: Colors.white70, width: 1.2) : null,
+            color: selected ? const Color(0xFF1A1226) : Colors.transparent,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.white70,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          tabPill(_EditorTab.pangkas, 'Pangkas'),
+          tabPill(_EditorTab.sesuaikan, 'Sesuaikan'),
+          tabPill(_EditorTab.filter, 'Filter'),
+          tabPill(_EditorTab.markup, 'Markup'),
+        ],
+      ),
+    );
+  }
+}
+
+class _TonalIconPill extends StatelessWidget {
+  const _TonalIconPill({
+    required this.icon,
+    required this.tooltip,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 40,
+          decoration: BoxDecoration(
+            color: active
+                ? const Color(0xFF4D3477)
+                : const Color(0xFF261B38),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Icon(icon, color: Colors.white, size: 21),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolTile extends StatelessWidget {
+  const _ToolTile({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+    this.dot = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final bool dot;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 78,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? Colors.white : Colors.white70,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                width: 78,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: active
+                      ? const Color(0xFF4D3477)
+                      : const Color(0xFF261B38),
+                  borderRadius: BorderRadius.circular(14),
+                  border: active
+                      ? Border.all(color: Colors.white54, width: 1)
+                      : null,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(icon, color: Colors.white, size: 22),
+                    if (dot)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0xFFFFA4CA),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CropOverlayPainter extends CustomPainter {
+  _CropOverlayPainter({
+    required this.imageRect,
+    required this.cropRect,
+    required this.showGrid,
+  });
+
+  final Rect imageRect;
+  final Rect cropRect;
+  final bool showGrid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Dim outside crop area.
+    final outer = Path()
+      ..addRect(Offset.zero & size)
+      ..addRect(cropRect)
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(outer, Paint()..color = const Color(0x99000000));
+
+    // Thin border around crop.
+    canvas.drawRect(
+      cropRect,
+      Paint()
+        ..color = Colors.white70
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    if (showGrid) {
+      final gp = Paint()
+        ..color = Colors.white38
+        ..strokeWidth = 0.8;
+      for (var i = 1; i <= 2; i++) {
+        final x = cropRect.left + cropRect.width * i / 3;
+        final y = cropRect.top + cropRect.height * i / 3;
+        canvas.drawLine(Offset(x, cropRect.top), Offset(x, cropRect.bottom), gp);
+        canvas.drawLine(Offset(cropRect.left, y), Offset(cropRect.right, y), gp);
+      }
+    }
+
+    // Thick white L-shaped corner handles matching Google Photos.
+    final hp = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 4.0
+      ..strokeCap = StrokeCap.square
+      ..style = PaintingStyle.stroke;
+    const arm = 22.0;
+
+    // Top-left
+    canvas.drawLine(cropRect.topLeft, cropRect.topLeft + const Offset(arm, 0), hp);
+    canvas.drawLine(cropRect.topLeft, cropRect.topLeft + const Offset(0, arm), hp);
+    // Top-right
+    canvas.drawLine(cropRect.topRight, cropRect.topRight + const Offset(-arm, 0), hp);
+    canvas.drawLine(cropRect.topRight, cropRect.topRight + const Offset(0, arm), hp);
+    // Bottom-left
+    canvas.drawLine(cropRect.bottomLeft, cropRect.bottomLeft + const Offset(arm, 0), hp);
+    canvas.drawLine(cropRect.bottomLeft, cropRect.bottomLeft + const Offset(0, -arm), hp);
+    // Bottom-right
+    canvas.drawLine(cropRect.bottomRight, cropRect.bottomRight + const Offset(-arm, 0), hp);
+    canvas.drawLine(cropRect.bottomRight, cropRect.bottomRight + const Offset(0, -arm), hp);
+  }
+
+  @override
+  bool shouldRepaint(_CropOverlayPainter old) =>
+      old.cropRect != cropRect ||
+      old.imageRect != imageRect ||
+      old.showGrid != showGrid;
+}
+
+class _MarkupPainter extends CustomPainter {
+  _MarkupPainter(this.strokes);
+
+  final List<_MarkupStroke> strokes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final minSide = math.min(size.width, size.height);
+    for (final st in strokes) {
+      if (st.points.isEmpty) continue;
+      final paint = Paint()
+        ..color = Color(st.color).withValues(alpha: st.alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = math.max(2.0, st.widthRatio * minSide);
+      final path = Path();
+      for (var i = 0; i < st.points.length; i++) {
+        final px = st.points[i].dx * size.width;
+        final py = st.points[i].dy * size.height;
+        if (i == 0) {
+          path.moveTo(px, py);
+        } else {
+          path.lineTo(px, py);
+        }
+      }
+      if (st.points.length == 1) {
+        final px = st.points.first.dx * size.width;
+        final py = st.points.first.dy * size.height;
+        path.lineTo(px + 0.2, py + 0.2);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkupPainter old) => true;
+}

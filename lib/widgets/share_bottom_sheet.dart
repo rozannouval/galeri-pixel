@@ -53,6 +53,26 @@ class ShareBottomSheet extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             if (session.isOnline) ...[
+              if (session.mode.isNotEmpty) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Chip(
+                    avatar: Icon(
+                      session.mode == 'hotspot'
+                          ? Icons.wifi_tethering_rounded
+                          : Icons.wifi_rounded,
+                      size: 18,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                    label: Text(
+                      session.mode == 'hotspot' ? 'Hotspot HP' : 'Wi-Fi lokal',
+                    ),
+                    backgroundColor: scheme.secondaryContainer,
+                    side: BorderSide.none,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

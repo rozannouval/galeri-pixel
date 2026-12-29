@@ -19,12 +19,84 @@ public class Share extends Service {
 
   static volatile String direct = "";
   static volatile String status = "", pin;
+  static volatile String mode = "";
   static volatile boolean writable;
   Server server;
   boolean starting;
   volatile boolean closed;
   volatile javax.jmdns.JmDNS dns;
   android.net.wifi.WifiManager.MulticastLock lock;
+
+  private static final String[] BLOCKED_PREFIXES = {
+    "rmnet", "ccmni", "tun", "ppp", "wg", "lo", "dummy", "sit", "ip6tnl"
+  };
+
+  private static final String[] HOTSPOT_PREFIXES = {
+    "ap", "swlan", "softap", "tether", "rndis", "wlan"
+  };
+
+  private InetAddress findWifiIp(ConnectivityManager cm) {
+    if (cm == null) return null;
+    for (Network n : cm.getAllNetworks()) {
+      NetworkCapabilities c = cm.getNetworkCapabilities(n);
+      LinkProperties p = cm.getLinkProperties(n);
+      if (c != null
+          && p != null
+          && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+          && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) {
+        for (LinkAddress a : p.getLinkAddresses()) {
+          if (a.getAddress() instanceof Inet4Address && a.getAddress().isSiteLocalAddress()) {
+            return a.getAddress();
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  private InetAddress findHotspotIp(InetAddress excludeWifiIp) {
+    try {
+      InetAddress preferred = null;
+      InetAddress fallback = null;
+      Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+      while (ifaces != null && ifaces.hasMoreElements()) {
+        NetworkInterface ni = ifaces.nextElement();
+        if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+        String name = ni.getName().toLowerCase(Locale.ROOT);
+        boolean blocked = false;
+        for (String bp : BLOCKED_PREFIXES) {
+          if (name.startsWith(bp)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+        boolean isHotspotName = false;
+        for (String hp : HOTSPOT_PREFIXES) {
+          if (name.startsWith(hp)) {
+            isHotspotName = true;
+            break;
+          }
+        }
+        Enumeration<InetAddress> addrs = ni.getInetAddresses();
+        while (addrs.hasMoreElements()) {
+          InetAddress addr = addrs.nextElement();
+          if (addr instanceof Inet4Address
+              && addr.isSiteLocalAddress()
+              && (excludeWifiIp == null || !addr.equals(excludeWifiIp))) {
+            if (isHotspotName) {
+              if (preferred == null) preferred = addr;
+            } else {
+              if (fallback == null) fallback = addr;
+            }
+          }
+        }
+      }
+      return preferred != null ? preferred : fallback;
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
 
   void announce(InetAddress ip, int port, String name) {
     try {
@@ -80,19 +152,38 @@ public class Share extends Service {
             () -> {
               try {
                 ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+                String netMode = i.getStringExtra("networkMode");
+                if (netMode == null || netMode.isEmpty()) netMode = "otomatis";
+                InetAddress wifiIp = findWifiIp(cm);
                 InetAddress ip = null;
-                for (Network n : cm.getAllNetworks()) {
-                  NetworkCapabilities c = cm.getNetworkCapabilities(n);
-                  LinkProperties p = cm.getLinkProperties(n);
-                  if (c != null
-                      && p != null
-                      && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                      && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN))
-                    for (LinkAddress a : p.getLinkAddresses())
-                      if (a.getAddress() instanceof Inet4Address
-                          && a.getAddress().isSiteLocalAddress()) ip = a.getAddress();
+                String detectedMode = "";
+                if ("wifi".equals(netMode)) {
+                  ip = wifiIp;
+                  detectedMode = "wifi";
+                  if (ip == null) {
+                    throw new IllegalStateException(
+                        "Wi-Fi tidak terhubung. Hubungkan HP ke Wi-Fi pribadi terlebih dahulu.");
+                  }
+                } else if ("hotspot".equals(netMode)) {
+                  ip = findHotspotIp(wifiIp);
+                  detectedMode = "hotspot";
+                  if (ip == null) {
+                    throw new IllegalStateException(
+                        "Hotspot tidak aktif. Nyalakan Hotspot Wi-Fi di HP terlebih dahulu.");
+                  }
+                } else {
+                  if (wifiIp != null) {
+                    ip = wifiIp;
+                    detectedMode = "wifi";
+                  } else {
+                    ip = findHotspotIp(null);
+                    detectedMode = "hotspot";
+                  }
+                  if (ip == null) {
+                    throw new IllegalStateException(
+                        "Tidak ada Wi-Fi atau Hotspot aktif. Nyalakan salah satunya terlebih dahulu.");
+                  }
                 }
-                if (ip == null) throw new Exception();
                 writable = i.getBooleanExtra("edit", false);
                 String requestedHost = i.getStringExtra("host");
                 final String hostName =
@@ -102,6 +193,8 @@ public class Share extends Service {
                 int preferredPort = i.getIntExtra("port", 0);
                 final long sessionMs = Math.max(5, Math.min(1440, i.getIntExtra("minutes", 120))) * 60000L;
                 final boolean mdns = i.getBooleanExtra("mdns", true);
+                final boolean useMdns = mdns && !"hotspot".equals(detectedMode);
+                final String finalMode = detectedMode;
                 android.system.Os.setenv("GAPIX_HOST", hostName, true);
                 android.system.Os.setenv(
                     "GAPIX_PORT", preferredPort >= 1024 ? Integer.toString(preferredPort) : "0", true);
@@ -109,7 +202,7 @@ public class Share extends Service {
                 int number = random.nextInt(10000);
                 long secret = random.nextLong();
                 pin = String.format(Locale.ROOT, "%04d", number);
-                InetAddress wifiIp = ip;
+                InetAddress bindIp = ip;
                 Server created =
                     new Server(
                         this, InetAddress.getByName("127.0.0.1"), writable, Long.toString(secret));
@@ -121,7 +214,7 @@ public class Share extends Service {
                   }
                   port =
                       startLan(
-                          java.nio.ByteBuffer.wrap(ip.getAddress()).getInt(),
+                          java.nio.ByteBuffer.wrap(bindIp.getAddress()).getInt(),
                           created.ss.getLocalPort(),
                           number,
                           secret,
@@ -129,7 +222,7 @@ public class Share extends Service {
                 }
                 if (port == 0) {
                   created.close();
-                  throw new Exception();
+                  throw new IllegalStateException("Gagal membuka port server lokal.");
                 }
                 String suffix = port == 80 ? "" : ":" + port;
                 handler.post(
@@ -139,17 +232,23 @@ public class Share extends Service {
                         return;
                       }
                       server = created;
-                      direct = "http://" + wifiIp.getHostAddress() + suffix;
-                      status = mdns ? "http://" + hostName + ".local" + suffix : direct;
-                      if (mdns) new Thread(() -> announce(wifiIp, port, hostName)).start();
+                      mode = finalMode;
+                      direct = "http://" + bindIp.getHostAddress() + suffix;
+                      status = useMdns ? "http://" + hostName + ".local" + suffix : direct;
+                      if (useMdns) new Thread(() -> announce(bindIp, port, hostName)).start();
                       new Thread(server).start();
                       handler.postDelayed(endSession, sessionMs);
                     });
               } catch (Exception e) {
+                final String msg =
+                    e.getMessage() != null && !e.getMessage().isEmpty()
+                        ? e.getMessage()
+                        : "Gagal memulai. Periksa Wi-Fi pribadi atau Hotspot dan izin media.";
                 handler.post(
                     () -> {
                       if (closed) return;
-                      status = "Gagal memulai. Periksa Wi-Fi pribadi dan izin media.";
+                      mode = "";
+                      status = msg;
                       stopSelf();
                     });
               }
@@ -174,6 +273,7 @@ public class Share extends Service {
           .start();
     if (lock != null && lock.isHeld()) lock.release();
     direct = "";
+    mode = "";
     handler.removeCallbacks(endSession);
     if (server != null) {
       server.close();

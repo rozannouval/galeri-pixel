@@ -344,6 +344,20 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 title: 'Berbagi Wi-Fi',
                 children: [
                   ListTile(
+                    leading: const Icon(Icons.router_outlined),
+                    title: const Text('Mode jaringan'),
+                    subtitle: Text(s.networkMode.label),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () async {
+                      final v = await _pick<ShareNetworkMode>(
+                        'Mode jaringan',
+                        [for (final m in ShareNetworkMode.values) (m, m.label)],
+                        s.networkMode,
+                      );
+                      if (v != null) s.setNetworkMode(v);
+                    },
+                  ),
+                  ListTile(
                     leading: const Icon(Icons.language_rounded),
                     title: const Text('Nama domain'),
                     subtitle: Text('http://${s.hostName}.local'),

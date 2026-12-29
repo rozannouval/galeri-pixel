@@ -185,13 +185,17 @@ public class Main extends FlutterActivity {
             new Intent(this, Share.class)
                 .putExtra("edit", Boolean.TRUE.equals(call.argument("edit")))
                 .putExtra("host", (String) call.argument("host"))
-                .putExtra("mdns", !Boolean.FALSE.equals(call.argument("mdns")));
+                .putExtra("mdns", !Boolean.FALSE.equals(call.argument("mdns")))
+                .putExtra("networkMode", (String) call.argument("networkMode"));
         Integer port = call.argument("port"), minutes = call.argument("minutes");
         svc.putExtra("port", port == null ? 0 : port);
         svc.putExtra("minutes", minutes == null ? 120 : minutes);
         if (start && allowed()) startForegroundService(svc);
         else stopService(svc);
         result.success(null);
+        break;
+      case "saveEdited":
+        handleSaveEdited(call, result);
         break;
       case "session":
         handleSession(result);
@@ -624,11 +628,45 @@ public class Main extends FlutterActivity {
               .put("direct", direct)
               .put("qrBase64", cachedQr)
               .put("write", Share.writable)
+              .put("mode", Share.mode == null ? "" : Share.mode)
               .toString();
       result.success(payload);
     } catch (Exception e) {
       result.error("session", e.getMessage(), null);
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  private void handleSaveEdited(MethodCall call, MethodChannel.Result result) {
+    Map<String, Object> args = call.arguments();
+    if (args == null) {
+      result.error("args", "Parameter edit tidak valid.", null);
+      return;
+    }
+    Object idObj = args.get("id");
+    String id = idObj instanceof String ? (String) idObj : null;
+    Media m = id == null ? null : files.get(id);
+    if (m == null) {
+      result.error("missing", "Media tidak ditemukan.", null);
+      return;
+    }
+    if (m.type != null && m.type.startsWith("video/")) {
+      result.error("type", "Editor bawaan hanya mendukung foto.", null);
+      return;
+    }
+    imagePool.execute(
+        () -> {
+          try {
+            String json = ImageEditor.saveEdited(this, m, args);
+            h.post(() -> result.success(json));
+          } catch (Exception e) {
+            String msg =
+                e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getMessage()
+                    : "Gagal menyimpan hasil edit.";
+            h.post(() -> result.error("save", msg, null));
+          }
+        });
   }
 
   // ---------- Aksi: bagikan, edit, hapus, dll ----------

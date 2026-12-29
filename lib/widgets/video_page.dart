@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -14,8 +16,7 @@ String _clock(Duration d) {
 }
 
 /// One page of the media viewer that plays a video inside the app.
-/// The player is only created while [active] and released as soon as the user
-/// swipes away, so a long list of videos never holds several decoders.
+/// Controls auto-hide after 2.8 s while playing and stay sleek & non-obstructive.
 class VideoPage extends StatefulWidget {
   const VideoPage({
     super.key,
@@ -26,6 +27,8 @@ class VideoPage extends StatefulWidget {
     required this.chromeVisible,
     required this.controlsBottom,
     required this.onToggleChrome,
+    this.onAutoHide,
+    this.onFullscreenChanged,
   });
 
   final MediaItem item;
@@ -35,6 +38,8 @@ class VideoPage extends StatefulWidget {
   final bool chromeVisible;
   final double controlsBottom;
   final VoidCallback onToggleChrome;
+  final VoidCallback? onAutoHide;
+  final ValueChanged<bool>? onFullscreenChanged;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
@@ -46,11 +51,17 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   bool _muted = false;
   bool _loop = false;
   bool _landscape = false;
+  bool _scrubbing = false;
   double _speed = 1.0;
   bool _resumeOnForeground = false;
   String? _seekHint;
+  bool _seekHintRight = false;
+
+  Timer? _hideTimer;
+  Timer? _hintTimer;
 
   static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  static const _autoHideDelay = Duration(milliseconds: 2800);
 
   @override
   void initState() {
@@ -67,6 +78,10 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       _start();
     } else if (!widget.active && old.active) {
       _stop();
+    } else if (widget.chromeVisible && !old.chromeVisible) {
+      _scheduleHide();
+    } else if (!widget.chromeVisible && old.chromeVisible) {
+      _hideTimer?.cancel();
     }
   }
 
@@ -77,10 +92,28 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       _resumeOnForeground = c.value.isPlaying;
       c.pause();
+      _hideTimer?.cancel();
     } else if (state == AppLifecycleState.resumed && _resumeOnForeground) {
       _resumeOnForeground = false;
       c.play();
+      _scheduleHide();
     }
+  }
+
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    final c = _controller;
+    if (!widget.chromeVisible || _scrubbing || c == null || !c.value.isInitialized) {
+      return;
+    }
+    if (!c.value.isPlaying) return;
+    _hideTimer = Timer(_autoHideDelay, () {
+      if (!mounted || _scrubbing) return;
+      final ctrl = _controller;
+      if (ctrl != null && ctrl.value.isPlaying && widget.chromeVisible) {
+        widget.onAutoHide?.call();
+      }
+    });
   }
 
   Future<void> _start() async {
@@ -96,8 +129,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       await c.setLooping(_loop);
       await c.setVolume(_muted ? 0 : 1);
       if (widget.settings.videoAutoplay) await c.play();
-      if (mounted) setState(() {});
-    } catch (e) {
+      if (mounted) {
+        setState(() {});
+        _scheduleHide();
+      }
+    } catch (_) {
       if (mounted && _controller == c) {
         setState(() => _error = 'Video tidak dapat diputar di dalam aplikasi.');
       }
@@ -105,15 +141,19 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   }
 
   void _stop() {
+    _hideTimer?.cancel();
+    _hintTimer?.cancel();
     final c = _controller;
     _controller = null;
     c?.dispose();
-    _setLandscape(false);
+    _setLandscape(false, notify: false);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _hideTimer?.cancel();
+    _hintTimer?.cancel();
     final c = _controller;
     _controller = null;
     c?.dispose();
@@ -124,7 +164,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _setLandscape(bool on) {
+  void _setLandscape(bool on, {bool notify = true}) {
     if (_landscape == on) return;
     _landscape = on;
     if (on) {
@@ -137,6 +177,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       SystemChrome.setPreferredOrientations(DeviceOrientation.values);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
+    if (notify) widget.onFullscreenChanged?.call(on);
     if (mounted) setState(() {});
   }
 
@@ -145,9 +186,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (c == null || !c.value.isInitialized) return;
     if (c.value.isPlaying) {
       c.pause();
+      _hideTimer?.cancel();
     } else {
       if (c.value.position >= c.value.duration) c.seekTo(Duration.zero);
       c.play();
+      _scheduleHide();
     }
   }
 
@@ -159,10 +202,15 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (target < Duration.zero) target = Duration.zero;
     if (target > dur) target = dur;
     c.seekTo(target);
-    setState(() => _seekHint = seconds > 0 ? '+$seconds dtk' : '$seconds dtk');
-    Future.delayed(const Duration(milliseconds: 700), () {
+    _hintTimer?.cancel();
+    setState(() {
+      _seekHintRight = seconds > 0;
+      _seekHint = seconds > 0 ? '+$seconds dtk' : '$seconds dtk';
+    });
+    _hintTimer = Timer(const Duration(milliseconds: 650), () {
       if (mounted) setState(() => _seekHint = null);
     });
+    _scheduleHide();
   }
 
   @override
@@ -189,7 +237,9 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onToggleChrome,
+          onTap: () {
+            widget.onToggleChrome();
+          },
           child: ready
               ? Center(
                   child: AspectRatio(
@@ -239,16 +289,34 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
             ),
           ),
         if (_seekHint != null)
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Text(
-                _seekHint!,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          Align(
+            alignment: _seekHintRight ? const Alignment(0.65, 0) : const Alignment(-0.65, 0),
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _seekHintRight ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _seekHint!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -258,7 +326,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
               ignoring: !widget.chromeVisible,
               child: AnimatedOpacity(
                 opacity: widget.chromeVisible ? 1 : 0,
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 200),
                 child: ValueListenableBuilder<VideoPlayerValue>(
                   valueListenable: c,
                   builder: (context, v, _) {
@@ -268,11 +336,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                       children: [
                         Center(
                           child: IconButton.filled(
-                            iconSize: 38,
+                            iconSize: 32,
                             style: IconButton.styleFrom(
-                              backgroundColor: Colors.black54,
+                              backgroundColor: Colors.black45,
                               foregroundColor: Colors.white,
-                              fixedSize: const Size(76, 76),
+                              fixedSize: const Size(56, 56),
                             ),
                             tooltip: v.isPlaying ? 'Jeda' : 'Putar',
                             onPressed: _togglePlay,
@@ -286,115 +354,143 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                           ),
                         ),
                         Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: widget.controlsBottom,
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
                           child: Container(
-                            padding: const EdgeInsets.fromLTRB(14, 6, 6, 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xCC1C1030),
-                              borderRadius: BorderRadius.circular(24),
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              26,
+                              4,
+                              widget.controlsBottom,
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.transparent, Color(0xB0000000)],
+                              ),
+                            ),
+                            child: Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      _clock(v.position),
-                                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                                SizedBox(
+                                  width: 40,
+                                  child: Text(
+                                    _clock(v.position),
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontFeatures: [FontFeature.tabularFigures()],
                                     ),
-                                    Expanded(
-                                      child: SliderTheme(
-                                        data: SliderTheme.of(context).copyWith(
-                                          activeTrackColor: scheme.tertiary,
-                                          thumbColor: scheme.tertiary,
-                                          inactiveTrackColor: Colors.white24,
-                                          trackHeight: 4,
-                                        ),
-                                        child: Slider(
-                                          min: 0,
-                                          max: (total > 0 ? total : 1).toDouble(),
-                                          value: pos.toDouble(),
-                                          onChanged: (x) => c.seekTo(Duration(milliseconds: x.round())),
-                                        ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: SliderTheme(
+                                    data: SliderTheme.of(context).copyWith(
+                                      activeTrackColor: scheme.tertiary,
+                                      thumbColor: scheme.tertiary,
+                                      inactiveTrackColor: Colors.white30,
+                                      overlayShape: const RoundSliderOverlayShape(
+                                        overlayRadius: 14,
                                       ),
+                                      thumbShape: const RoundSliderThumbShape(
+                                        enabledThumbRadius: 6,
+                                      ),
+                                      trackHeight: 3,
                                     ),
-                                    Text(
-                                      _clock(v.duration),
-                                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                                    child: Slider(
+                                      min: 0,
+                                      max: (total > 0 ? total : 1).toDouble(),
+                                      value: pos.toDouble(),
+                                      onChangeStart: (_) {
+                                        _scrubbing = true;
+                                        _hideTimer?.cancel();
+                                      },
+                                      onChanged: (x) =>
+                                          c.seekTo(Duration(milliseconds: x.round())),
+                                      onChangeEnd: (_) {
+                                        _scrubbing = false;
+                                        _scheduleHide();
+                                      },
                                     ),
-                                    const SizedBox(width: 8),
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 40,
+                                  child: Text(
+                                    _clock(v.duration),
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11.5,
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: _muted ? 'Suarakan' : 'Bisukan',
+                                  color: Colors.white,
+                                  iconSize: 20,
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    setState(() => _muted = !_muted);
+                                    c.setVolume(_muted ? 0 : 1);
+                                    _scheduleHide();
+                                  },
+                                  icon: Icon(
+                                    _muted
+                                        ? Icons.volume_off_rounded
+                                        : Icons.volume_up_rounded,
+                                  ),
+                                ),
+                                PopupMenuButton<String>(
+                                  tooltip: 'Opsi pemutaran',
+                                  iconColor: Colors.white,
+                                  iconSize: 20,
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(Icons.tune_rounded),
+                                  onOpened: () => _hideTimer?.cancel(),
+                                  onCanceled: _scheduleHide,
+                                  onSelected: (val) {
+                                    if (val == 'loop') {
+                                      setState(() => _loop = !_loop);
+                                      c.setLooping(_loop);
+                                    } else if (val.startsWith('speed:')) {
+                                      final s = double.parse(val.substring(6));
+                                      setState(() => _speed = s);
+                                      c.setPlaybackSpeed(s);
+                                    }
+                                    _scheduleHide();
+                                  },
+                                  itemBuilder: (_) => [
+                                    CheckedPopupMenuItem<String>(
+                                      value: 'loop',
+                                      checked: _loop,
+                                      child: const Text('Ulangi video'),
+                                    ),
+                                    const PopupMenuDivider(),
+                                    for (final s in _speeds)
+                                      CheckedPopupMenuItem<String>(
+                                        value: 'speed:$s',
+                                        checked: (_speed - s).abs() < 0.01,
+                                        child: Text('Kecepatan ${s}x'),
+                                      ),
                                   ],
                                 ),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Mundur 10 detik',
-                                      color: Colors.white,
-                                      onPressed: () => _seekBy(-10),
-                                      icon: const Icon(Icons.replay_10_rounded),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Maju 10 detik',
-                                      color: Colors.white,
-                                      onPressed: () => _seekBy(10),
-                                      icon: const Icon(Icons.forward_10_rounded),
-                                    ),
-                                    PopupMenuButton<double>(
-                                      tooltip: 'Kecepatan',
-                                      initialValue: _speed,
-                                      onSelected: (s) {
-                                        setState(() => _speed = s);
-                                        c.setPlaybackSpeed(s);
-                                      },
-                                      itemBuilder: (_) => [
-                                        for (final s in _speeds)
-                                          PopupMenuItem(value: s, child: Text('${s}x')),
-                                      ],
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                        child: Text(
-                                          '${_speed}x',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: _muted ? 'Suarakan' : 'Bisukan',
-                                      color: Colors.white,
-                                      onPressed: () {
-                                        setState(() => _muted = !_muted);
-                                        c.setVolume(_muted ? 0 : 1);
-                                      },
-                                      icon: Icon(
-                                        _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Ulangi',
-                                      color: _loop ? scheme.tertiary : Colors.white,
-                                      onPressed: () {
-                                        setState(() => _loop = !_loop);
-                                        c.setLooping(_loop);
-                                      },
-                                      icon: Icon(_loop ? Icons.repeat_one_rounded : Icons.repeat_rounded),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Layar penuh',
-                                      color: Colors.white,
-                                      onPressed: () => _setLandscape(!_landscape),
-                                      icon: Icon(
-                                        _landscape
-                                            ? Icons.fullscreen_exit_rounded
-                                            : Icons.fullscreen_rounded,
-                                      ),
-                                    ),
-                                  ],
+                                IconButton(
+                                  tooltip: 'Layar penuh',
+                                  color: Colors.white,
+                                  iconSize: 22,
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    _setLandscape(!_landscape);
+                                    _scheduleHide();
+                                  },
+                                  icon: Icon(
+                                    _landscape
+                                        ? Icons.fullscreen_exit_rounded
+                                        : Icons.fullscreen_rounded,
+                                  ),
                                 ),
                               ],
                             ),

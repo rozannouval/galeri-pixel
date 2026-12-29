@@ -30,7 +30,7 @@ Write-Output "=== 4. Build Signed Release APK ==="
 if ($LASTEXITCODE -ne 0) { throw "flutter build apk failed" }
 
 $apk = 'build\app\outputs\flutter-apk\app-release.apk'
-$dest = 'Gapix-3.2.apk'
+$dest = 'Gapix-3.3.apk'
 Copy-Item $apk $dest -Force
 Write-Output "APK ready: $dest"
 Get-FileHash $dest -Algorithm SHA256

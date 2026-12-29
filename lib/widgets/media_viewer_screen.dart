@@ -5,6 +5,7 @@ import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../state/app_settings.dart';
 import 'details_sheet.dart';
+import 'photo_editor_screen.dart';
 import 'video_page.dart';
 
 class MediaViewerScreen extends StatefulWidget {
@@ -37,6 +38,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   late int _index;
   bool _chrome = true;
   bool _zoomed = false;
+  bool _videoFullscreen = false;
 
   @override
   void initState() {
@@ -74,6 +76,24 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     } on PlatformException catch (e) {
       _toast(e.message ?? 'Aksi gagal.');
     }
+  }
+
+  Future<void> _edit() async {
+    if (_current.isVideo) {
+      await _run('edit');
+      return;
+    }
+    final saved = await Navigator.of(context).push<SavedMediaResult>(
+      MaterialPageRoute<SavedMediaResult>(
+        builder: (_) => PhotoEditorScreen(
+          item: _current,
+          backend: widget.backend,
+        ),
+      ),
+    );
+    if (!mounted || saved == null) return;
+    widget.onChanged();
+    _toast('Salinan tersimpan: ${saved.name}');
   }
 
   void _toggleFavorite() {
@@ -169,6 +189,8 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
             onPageChanged: (i) => setState(() {
               _index = i;
               _zoomed = false;
+              _videoFullscreen = false;
+              _chrome = true;
             }),
             itemBuilder: (context, i) {
               final entry = _items[i];
@@ -180,8 +202,16 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                   backend: widget.backend,
                   settings: widget.settings,
                   chromeVisible: _chrome,
-                  controlsBottom: barHeight + bottomInset + 8,
+                  controlsBottom: _videoFullscreen
+                      ? bottomInset + 10
+                      : barHeight + bottomInset + 4,
                   onToggleChrome: () => setState(() => _chrome = !_chrome),
+                  onAutoHide: () {
+                    if (mounted && _chrome) setState(() => _chrome = false);
+                  },
+                  onFullscreenChanged: (fs) {
+                    if (mounted) setState(() => _videoFullscreen = fs);
+                  },
                 );
               }
               return _ZoomablePhoto(
@@ -286,63 +316,64 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
               ),
             ),
           ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              ignoring: !_chrome,
-              child: AnimatedOpacity(
-                opacity: _chrome ? 1 : 0,
-                duration: const Duration(milliseconds: 180),
-                child: Container(
-                  height: barHeight + bottomInset,
-                  padding: EdgeInsets.only(bottom: bottomInset),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [Color(0xE60A0612), Colors.transparent],
+          if (!_videoFullscreen)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: !_chrome,
+                child: AnimatedOpacity(
+                  opacity: _chrome ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Container(
+                    height: barHeight + bottomInset,
+                    padding: EdgeInsets.only(bottom: bottomInset),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [Color(0xE60A0612), Colors.transparent],
+                      ),
                     ),
-                  ),
-                  child: ListenableBuilder(
-                    listenable: widget.settings,
-                    builder: (context, _) {
-                      final fav = widget.settings.isFavorite(item.id);
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _ViewerAction(
-                            icon: Icons.share_outlined,
-                            label: 'Bagikan',
-                            onTap: () => _run('send'),
-                          ),
-                          _ViewerAction(
-                            icon: Icons.edit_outlined,
-                            label: 'Edit',
-                            onTap: () => _run('edit'),
-                          ),
-                          _ViewerAction(
-                            icon: fav
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            label: 'Favorit',
-                            color: fav ? scheme.tertiary : Colors.white,
-                            onTap: _toggleFavorite,
-                          ),
-                          _ViewerAction(
-                            icon: Icons.delete_outline_rounded,
-                            label: 'Hapus',
-                            onTap: _delete,
-                          ),
-                        ],
-                      );
-                    },
+                    child: ListenableBuilder(
+                      listenable: widget.settings,
+                      builder: (context, _) {
+                        final fav = widget.settings.isFavorite(item.id);
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _ViewerAction(
+                              icon: Icons.share_outlined,
+                              label: 'Bagikan',
+                              onTap: () => _run('send'),
+                            ),
+                            _ViewerAction(
+                              icon: Icons.edit_outlined,
+                              label: 'Edit',
+                              onTap: _edit,
+                            ),
+                            _ViewerAction(
+                              icon: fav
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              label: 'Favorit',
+                              color: fav ? scheme.tertiary : Colors.white,
+                              onTap: _toggleFavorite,
+                            ),
+                            _ViewerAction(
+                              icon: Icons.delete_outline_rounded,
+                              label: 'Hapus',
+                              onTap: _delete,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
