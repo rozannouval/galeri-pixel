@@ -9,6 +9,7 @@ class ShareBottomSheet extends StatelessWidget {
     required this.session,
     required this.editMode,
     required this.starting,
+    this.plannedAddress = '',
     required this.onEditChanged,
     required this.onStart,
     required this.onStop,
@@ -17,6 +18,7 @@ class ShareBottomSheet extends StatelessWidget {
   final ShareSession session;
   final bool editMode;
   final bool starting;
+  final String plannedAddress;
   final ValueChanged<bool> onEditChanged;
   final VoidCallback onStart;
   final VoidCallback onStop;
@@ -146,6 +148,31 @@ class ShareBottomSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
+              if (plannedAddress.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.language_rounded, color: scheme.onPrimaryContainer),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Alamat: $plannedAddress',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               Material(
                 color: scheme.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(20),

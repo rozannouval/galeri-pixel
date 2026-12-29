@@ -132,14 +132,37 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
         Err(_) => (StatusCode::BAD_GATEWAY, "Sesi berakhir. Hubungkan ulang.").into_response(),
     }
 }
+fn valid_host(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 32
+        && !n.starts_with('-')
+        && !n.ends_with('-')
+        && n.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
 fn start(ip: Ipv4Addr, adapter: u16, pin: i32, secret: i64, write: bool) -> std::io::Result<u16> {
     let mut slot = ACTIVE.lock().unwrap();
     if let Some(stop) = slot.take() {
         let _ = stop.send(());
     }
-    let listener = TcpListener::bind((ip, 80))
-        .or_else(|_| TcpListener::bind((ip, 2026)))
-        .or_else(|_| TcpListener::bind((ip, 0)))?;
+    let preferred = std::env::var("GAPIX_PORT")
+        .ok()
+        .and_then(|v| v.parse::<u16>().ok())
+        .filter(|p| *p >= 1024);
+    let name = std::env::var("GAPIX_HOST")
+        .ok()
+        .filter(|n| valid_host(n))
+        .unwrap_or_else(|| "gapix".to_string());
+    let listener = match preferred {
+        Some(p) => TcpListener::bind((ip, p)).ok(),
+        None => None,
+    }
+    .map(Ok)
+    .unwrap_or_else(|| {
+        TcpListener::bind((ip, 80))
+            .or_else(|_| TcpListener::bind((ip, 2026)))
+            .or_else(|_| TcpListener::bind((ip, 0)))
+    })?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let suffix = if port == 80 {
@@ -151,7 +174,7 @@ fn start(ip: Ipv4Addr, adapter: u16, pin: i32, secret: i64, write: bool) -> std:
     std::fs::File::open("/dev/urandom")?.read_exact(&mut rand)?;
     let key = rand.iter().map(|v| format!("{v:02x}")).collect::<String>();
     let session = Session {
-        hosts: [format!("gapix.local{suffix}"), format!("{ip}{suffix}")],
+        hosts: [format!("{name}.local{suffix}"), format!("{ip}{suffix}")],
         pin: format!("{pin:04}"),
         secret: secret.to_string(),
         cookie: format!("gx={key}"),

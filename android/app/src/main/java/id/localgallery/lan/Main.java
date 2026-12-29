@@ -4,12 +4,16 @@ import static android.Manifest.permission.*;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageInfo;
 import android.graphics.*;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
-import android.util.*;
+import android.util.LruCache;
+import android.util.Size;
 import androidx.annotation.NonNull;
+import androidx.exifinterface.media.ExifInterface;
 import com.google.zxing.*;
 import com.google.zxing.common.BitMatrix;
 import io.flutter.embedding.android.FlutterActivity;
@@ -17,16 +21,28 @@ import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
 
 public class Main extends FlutterActivity {
   private static final String CHANNEL = "id.localgallery.lan/gallery";
+  private static final Locale ID = new Locale("id", "ID");
+
+  /** Newest request first, so tiles currently on screen load before the ones scrolled past. */
+  static final class LifoQueue extends LinkedBlockingDeque<Runnable> {
+    @Override
+    public boolean offer(Runnable r) {
+      return offerFirst(r);
+    }
+  }
 
   final Handler h = new Handler(Looper.getMainLooper());
   final ExecutorService reader = Executors.newSingleThreadExecutor();
-  final ExecutorService imagePool = Executors.newFixedThreadPool(4);
+  final ExecutorService imagePool =
+      new ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS, new LifoQueue());
   final LruCache<String, byte[]> thumbCache =
       new LruCache<String, byte[]>(24 * 1024 * 1024) {
         @Override
@@ -39,6 +55,8 @@ public class Main extends FlutterActivity {
   String lastDirect = "", cachedQr = "";
   boolean active;
   String[] perms;
+  MethodChannel.Result trashResult, legacyResult;
+  final ArrayDeque<Uri> legacyQueue = new ArrayDeque<>();
 
   static class Approval {
     PendingIntent prompt;
@@ -81,6 +99,16 @@ public class Main extends FlutterActivity {
       waiting.ok = c == RESULT_OK;
       waiting.latch.countDown();
       waiting = null;
+    } else if (r == 81 && trashResult != null) {
+      trashResult.success(c == RESULT_OK);
+      trashResult = null;
+    } else if (r == 82 && legacyResult != null) {
+      if (c == RESULT_OK) deleteLegacy();
+      else {
+        legacyQueue.clear();
+        legacyResult.success(false);
+        legacyResult = null;
+      }
     }
   }
 
@@ -140,14 +168,27 @@ public class Main extends FlutterActivity {
       case "file":
         handleFile(call, result);
         break;
+      case "details":
+        handleDetails(call, result);
+        break;
       case "permission":
-        runOnUiThread(this::permissions);
+        String kind = call.argument("kind");
+        runOnUiThread(() -> requestKind(kind == null ? "media" : kind));
         result.success(null);
+        break;
+      case "permissionStatus":
+        handlePermissionStatus(result);
         break;
       case "server":
         boolean start = Boolean.TRUE.equals(call.argument("start"));
-        boolean edit = Boolean.TRUE.equals(call.argument("edit"));
-        Intent svc = new Intent(this, Share.class).putExtra("edit", edit);
+        Intent svc =
+            new Intent(this, Share.class)
+                .putExtra("edit", Boolean.TRUE.equals(call.argument("edit")))
+                .putExtra("host", (String) call.argument("host"))
+                .putExtra("mdns", !Boolean.FALSE.equals(call.argument("mdns")));
+        Integer port = call.argument("port"), minutes = call.argument("minutes");
+        svc.putExtra("port", port == null ? 0 : port);
+        svc.putExtra("minutes", minutes == null ? 120 : minutes);
         if (start && allowed()) startForegroundService(svc);
         else stopService(svc);
         result.success(null);
@@ -157,6 +198,17 @@ public class Main extends FlutterActivity {
         break;
       case "action":
         handleAction(call, result);
+        break;
+      case "geo":
+        handleGeo(call, result);
+        break;
+      case "clearCache":
+        int freed = thumbCache.size();
+        thumbCache.evictAll();
+        result.success(freed);
+        break;
+      case "appInfo":
+        handleAppInfo(result);
         break;
       default:
         result.notImplemented();
@@ -274,6 +326,277 @@ public class Main extends FlutterActivity {
         });
   }
 
+  // ---------- Detail lengkap (MediaStore + EXIF / metadata video) ----------
+
+  private String col(Uri uri, String column) {
+    try (android.database.Cursor c =
+        getContentResolver().query(uri, new String[] {column}, null, null, null)) {
+      if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
+
+  private long num(Uri uri, String column) {
+    try {
+      String v = col(uri, column);
+      return v == null ? 0 : Long.parseLong(v);
+    } catch (Exception e) {
+      return 0;
+    }
+  }
+
+  private static String fmtSize(long n) {
+    if (n >= 1073741824L) return String.format(ID, "%.2f GB", n / 1073741824.0);
+    if (n >= 1048576L) return String.format(ID, "%.2f MB", n / 1048576.0);
+    return String.format(ID, "%.1f KB", n / 1024.0);
+  }
+
+  private static String fmtDate(long ms) {
+    return ms <= 0 ? null : new SimpleDateFormat("EEEE, d MMMM yyyy · HH:mm:ss", ID).format(new Date(ms));
+  }
+
+  private static String fmtDuration(long ms) {
+    long s = ms / 1000;
+    return s >= 3600
+        ? String.format(ID, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+        : String.format(ID, "%d:%02d", s / 60, s % 60);
+  }
+
+  private static int gcd(int a, int b) {
+    return b == 0 ? a : gcd(b, a % b);
+  }
+
+  private static void row(JSONArray rows, String label, String value) {
+    if (value == null || value.trim().isEmpty()) return;
+    rows.put(new JSONArray().put(label).put(value.trim()));
+  }
+
+  private static void section(JSONArray out, String title, JSONArray rows) throws JSONException {
+    if (rows.length() > 0) out.put(new JSONObject().put("title", title).put("rows", rows));
+  }
+
+  private static final String[] METERING = {
+    "Tidak diketahui", "Rata-rata", "Berpusat", "Titik", "Multi-titik", "Pola", "Sebagian"
+  };
+  private static final String[] PROGRAM = {
+    "Tidak ditentukan", "Manual", "Normal", "Prioritas bukaan", "Prioritas rana", "Kreatif",
+    "Aksi", "Potret", "Lanskap"
+  };
+
+  private String buildDetails(Media m) throws Exception {
+    Uri uri = m.uri;
+    boolean video = m.type.startsWith("video/");
+    JSONArray out = new JSONArray();
+    double[] geo = null;
+
+    JSONArray f = new JSONArray();
+    row(f, "Nama berkas", m.name);
+    String title = col(uri, "title");
+    if (title != null && !title.equals(m.name)) row(f, "Judul", title);
+    row(f, "Jenis", m.type);
+    row(f, "Ukuran", fmtSize(m.size) + " (" + String.format(ID, "%,d", m.size) + " byte)");
+    row(f, "Folder", col(uri, "relative_path"));
+    row(f, "Jalur lengkap", col(uri, "_data"));
+    String volume = col(uri, "volume_name");
+    row(f, "Penyimpanan", volume == null ? null : volume.equals("external_primary") ? "Penyimpanan internal" : "Kartu SD / " + volume);
+    row(f, "Dimiliki oleh", col(uri, "owner_package_name"));
+    row(f, "ID media", m.id);
+    row(f, "URI", uri.toString());
+    section(out, "Berkas", f);
+
+    JSONArray t = new JSONArray();
+    row(t, "Diambil", fmtDate(num(uri, "datetaken")));
+    row(t, "Diubah", fmtDate(num(uri, "date_modified") * 1000));
+    row(t, "Ditambahkan", fmtDate(num(uri, "date_added") * 1000));
+    section(out, "Waktu", t);
+
+    int w = (int) num(uri, "width"), hgt = (int) num(uri, "height");
+
+    if (!video) {
+      ExifInterface ex = null;
+      boolean loc = has(ACCESS_MEDIA_LOCATION);
+      for (int attempt = 0; attempt < 2 && ex == null; attempt++) {
+        Uri source = attempt == 0 && loc ? MediaStore.setRequireOriginal(uri) : uri;
+        try (InputStream in = getContentResolver().openInputStream(source)) {
+          if (in != null) ex = new ExifInterface(in);
+        } catch (Exception ignored) {
+        }
+      }
+      if (ex != null) {
+        if (w <= 0) w = ex.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0);
+        if (hgt <= 0) hgt = ex.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0);
+      }
+      JSONArray img = new JSONArray();
+      if (w > 0 && hgt > 0) {
+        row(img, "Resolusi", w + " × " + hgt + " piksel");
+        row(img, "Megapiksel", String.format(ID, "%.1f MP", w * (double) hgt / 1_000_000.0));
+        int g = gcd(w, hgt);
+        row(img, "Rasio aspek", (w / g) <= 32 ? (w / g) + ":" + (hgt / g) : String.format(ID, "%.2f:1", w / (double) hgt));
+      }
+      if (ex != null) {
+        row(img, "Rotasi", ex.getRotationDegrees() + "°");
+        row(img, "Ruang warna", ex.getAttribute(ExifInterface.TAG_COLOR_SPACE) == null ? null : "1".equals(ex.getAttribute(ExifInterface.TAG_COLOR_SPACE)) ? "sRGB" : "Lainnya");
+      }
+      section(out, "Gambar", img);
+      if (ex != null) {
+        JSONArray cam = new JSONArray();
+        row(cam, "Merek", ex.getAttribute(ExifInterface.TAG_MAKE));
+        row(cam, "Model", ex.getAttribute(ExifInterface.TAG_MODEL));
+        row(cam, "Lensa", ex.getAttribute(ExifInterface.TAG_LENS_MODEL));
+        row(cam, "Perangkat lunak", ex.getAttribute(ExifInterface.TAG_SOFTWARE));
+        row(cam, "Waktu pengambilan", ex.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL));
+        section(out, "Kamera", cam);
+
+        JSONArray exp = new JSONArray();
+        double et = ex.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0);
+        if (et > 0) row(exp, "Waktu rana", et < 1 ? "1/" + Math.round(1 / et) + " dtk" : String.format(ID, "%.1f dtk", et));
+        double fn = ex.getAttributeDouble(ExifInterface.TAG_F_NUMBER, 0);
+        if (fn > 0) row(exp, "Bukaan", String.format(ID, "f/%.1f", fn));
+        row(exp, "ISO", ex.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY));
+        double fl = ex.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, 0);
+        if (fl > 0) row(exp, "Panjang fokus", String.format(ID, "%.1f mm", fl));
+        String f35 = ex.getAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM);
+        if (f35 != null) row(exp, "Setara 35 mm", f35 + " mm");
+        String bias = ex.getAttribute(ExifInterface.TAG_EXPOSURE_BIAS_VALUE);
+        if (bias != null) row(exp, "Kompensasi eksposur", String.format(ID, "%+.1f EV", ex.getAttributeDouble(ExifInterface.TAG_EXPOSURE_BIAS_VALUE, 0)));
+        int mm = ex.getAttributeInt(ExifInterface.TAG_METERING_MODE, -1);
+        if (mm >= 0 && mm < METERING.length) row(exp, "Pengukuran cahaya", METERING[mm]);
+        int pg = ex.getAttributeInt(ExifInterface.TAG_EXPOSURE_PROGRAM, -1);
+        if (pg >= 0 && pg < PROGRAM.length) row(exp, "Program eksposur", PROGRAM[pg]);
+        int fh = ex.getAttributeInt(ExifInterface.TAG_FLASH, -1);
+        if (fh >= 0) row(exp, "Flash", (fh & 1) == 1 ? "Menyala" : "Tidak menyala");
+        int wb = ex.getAttributeInt(ExifInterface.TAG_WHITE_BALANCE, -1);
+        if (wb >= 0) row(exp, "Keseimbangan putih", wb == 0 ? "Otomatis" : "Manual");
+        section(out, "Eksposur", exp);
+
+        double[] ll = ex.getLatLong();
+        if (ll != null) {
+          geo = ll;
+          JSONArray lk = new JSONArray();
+          row(lk, "Lintang", String.format(Locale.US, "%.6f", ll[0]));
+          row(lk, "Bujur", String.format(Locale.US, "%.6f", ll[1]));
+          double alt = ex.getAltitude(Double.NaN);
+          if (!Double.isNaN(alt)) row(lk, "Ketinggian", String.format(ID, "%.0f m", alt));
+          section(out, "Lokasi", lk);
+        } else if (!loc) {
+          JSONArray lk = new JSONArray();
+          row(lk, "Lokasi", "Izin lokasi media belum diberikan. Aktifkan di Pengaturan > Izin.");
+          section(out, "Lokasi", lk);
+        }
+      }
+    } else {
+      JSONArray vid = new JSONArray();
+      MediaMetadataRetriever r = new MediaMetadataRetriever();
+      try {
+        r.setDataSource(this, uri);
+        String vw = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+        String vh = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+        if (vw != null && vh != null) {
+          w = Integer.parseInt(vw);
+          hgt = Integer.parseInt(vh);
+        }
+        if (w > 0 && hgt > 0) row(vid, "Resolusi", w + " × " + hgt + " piksel");
+        row(vid, "Durasi", m.duration > 0 ? fmtDuration(m.duration * 1000) : null);
+        String br = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE);
+        if (br != null) row(vid, "Bitrate", String.format(ID, "%.1f Mbps", Long.parseLong(br) / 1_000_000.0));
+        String fps = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE);
+        if (fps != null) row(vid, "Frame rate", String.format(ID, "%.0f fps", Double.parseDouble(fps)));
+        row(vid, "Rotasi", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) == null ? null : r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) + "°");
+        row(vid, "Format kontainer", r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE));
+        row(vid, "Audio", "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)) ? "Ada" : "Tidak ada");
+        String loc = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION);
+        if (loc != null) {
+          java.util.regex.Matcher mt = java.util.regex.Pattern.compile("([+-][0-9.]+)([+-][0-9.]+)").matcher(loc);
+          if (mt.find()) {
+            geo = new double[] {Double.parseDouble(mt.group(1)), Double.parseDouble(mt.group(2))};
+            row(vid, "Lintang", String.format(Locale.US, "%.6f", geo[0]));
+            row(vid, "Bujur", String.format(Locale.US, "%.6f", geo[1]));
+          }
+        }
+      } catch (Exception ignored) {
+      } finally {
+        try {
+          r.release();
+        } catch (Exception ignored) {
+        }
+      }
+      section(out, "Video", vid);
+    }
+
+    JSONObject root = new JSONObject().put("sections", out);
+    if (geo != null) root.put("lat", geo[0]).put("lon", geo[1]);
+    return root.toString();
+  }
+
+  private void handleDetails(MethodCall call, MethodChannel.Result result) {
+    String id = call.argument("id");
+    Media m = id == null ? null : files.get(id);
+    if (m == null) {
+      result.error("missing", "Media tidak ditemukan", null);
+      return;
+    }
+    imagePool.execute(
+        () -> {
+          try {
+            String json = buildDetails(m);
+            h.post(() -> result.success(json));
+          } catch (Exception e) {
+            h.post(() -> result.error("details", e.getMessage(), null));
+          }
+        });
+  }
+
+  private void handleGeo(MethodCall call, MethodChannel.Result result) {
+    Double lat = call.argument("lat"), lon = call.argument("lon");
+    if (lat == null || lon == null) {
+      result.error("geo", "Koordinat tidak valid", null);
+      return;
+    }
+    try {
+      startActivity(
+          new Intent(Intent.ACTION_VIEW, Uri.parse(String.format(Locale.US, "geo:%f,%f?q=%f,%f", lat, lon, lat, lon))));
+      result.success(true);
+    } catch (Exception e) {
+      result.error("geo", "Tidak ada aplikasi peta.", null);
+    }
+  }
+
+  private void handleAppInfo(MethodChannel.Result result) {
+    try {
+      PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+      result.success(
+          new JSONObject()
+              .put("version", pi.versionName)
+              .put("build", pi.getLongVersionCode())
+              .put("package", getPackageName())
+              .put("sdk", Build.VERSION.SDK_INT)
+              .put("android", Build.VERSION.RELEASE)
+              .put("device", Build.MANUFACTURER + " " + Build.MODEL)
+              .toString());
+    } catch (Exception e) {
+      result.error("info", e.getMessage(), null);
+    }
+  }
+
+  private void handlePermissionStatus(MethodChannel.Result result) {
+    try {
+      boolean notif =
+          Build.VERSION.SDK_INT < 33
+              ? getSystemService(NotificationManager.class).areNotificationsEnabled()
+              : has(POST_NOTIFICATIONS);
+      result.success(
+          new JSONObject()
+              .put("allowed", allowed())
+              .put("full", full())
+              .put("location", has(ACCESS_MEDIA_LOCATION))
+              .put("notifications", notif)
+              .toString());
+    } catch (Exception e) {
+      result.error("perm", e.getMessage(), null);
+    }
+  }
+
   private void handleSession(MethodChannel.Result result) {
     try {
       String direct = Share.direct == null ? "" : Share.direct;
@@ -308,6 +631,32 @@ public class Main extends FlutterActivity {
     }
   }
 
+  // ---------- Aksi: bagikan, edit, hapus, dll ----------
+
+  private void deleteLegacy() {
+    ContentResolver cr = getContentResolver();
+    while (!legacyQueue.isEmpty()) {
+      Uri u = legacyQueue.peek();
+      try {
+        cr.delete(u, null, null);
+        legacyQueue.poll();
+      } catch (RecoverableSecurityException e) {
+        try {
+          startIntentSenderForResult(e.getUserAction().getActionIntent().getIntentSender(), 82, null, 0, 0, 0);
+          return;
+        } catch (Exception ex) {
+          break;
+        }
+      } catch (Exception e) {
+        legacyQueue.poll();
+      }
+    }
+    boolean ok = legacyQueue.isEmpty();
+    legacyQueue.clear();
+    if (legacyResult != null) legacyResult.success(ok);
+    legacyResult = null;
+  }
+
   private void handleAction(MethodCall call, MethodChannel.Result result) {
     String op = call.argument("op");
     List<String> ids = call.argument("ids");
@@ -332,48 +681,112 @@ public class Main extends FlutterActivity {
     runOnUiThread(
         () -> {
           try {
-            if ("trash".equals(op) && Build.VERSION.SDK_INT >= 30) {
-              startIntentSenderForResult(
-                  MediaStore.createTrashRequest(getContentResolver(), uris, true).getIntentSender(),
-                  81,
-                  null,
-                  0,
-                  0,
-                  0);
-            } else if ("video".equals(op)) {
-              startActivity(
-                  new Intent(Intent.ACTION_VIEW)
-                      .setDataAndType(uris.get(0), type)
-                      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-            } else if ("send".equals(op)) {
-              Intent i =
-                  new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE)
-                      .setType(uris.size() == 1 ? type : "*/*")
-                      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-              if (uris.size() == 1) i.putExtra(Intent.EXTRA_STREAM, uris.get(0));
-              else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
-              startActivity(Intent.createChooser(i, "Bagikan media"));
+            switch (op) {
+              case "trash":
+              case "delete":
+                if (Build.VERSION.SDK_INT >= 30) {
+                  trashResult = result;
+                  startIntentSenderForResult(
+                      MediaStore.createTrashRequest(getContentResolver(), uris, true).getIntentSender(),
+                      81, null, 0, 0, 0);
+                } else {
+                  legacyQueue.clear();
+                  legacyQueue.addAll(uris);
+                  legacyResult = result;
+                  deleteLegacy();
+                }
+                return;
+              case "video":
+                startActivity(
+                    new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uris.get(0), type)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                break;
+              case "open_with":
+                startActivity(
+                    Intent.createChooser(
+                        new Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(uris.get(0), type)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        "Buka dengan"));
+                break;
+              case "edit":
+                startActivity(
+                    Intent.createChooser(
+                        new Intent(Intent.ACTION_EDIT)
+                            .setDataAndType(uris.get(0), type)
+                            .addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
+                        "Edit dengan"));
+                break;
+              case "wallpaper":
+                startActivity(
+                    Intent.createChooser(
+                        new Intent(Intent.ACTION_ATTACH_DATA)
+                            .setDataAndType(uris.get(0), type)
+                            .putExtra("mimeType", type)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        "Jadikan wallpaper"));
+                break;
+              case "send":
+                Intent i =
+                    new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE)
+                        .setType(uris.size() == 1 ? type : "*/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (uris.size() == 1) i.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+                else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                startActivity(Intent.createChooser(i, "Bagikan media"));
+                break;
+              default:
+                result.error("op", "Aksi tidak dikenal", null);
+                return;
             }
             result.success(true);
           } catch (Exception e) {
-            result.error("external", "Tidak ada aplikasi yang dapat membuka file ini.", null);
+            trashResult = null;
+            legacyResult = null;
+            result.error("external", "Tidak ada aplikasi yang dapat menangani aksi ini.", null);
           }
         });
   }
 
+  // ---------- Izin ----------
+
   void ask() {
     getPreferences(0).edit().putBoolean("asked", true).apply();
-    requestPermissions(perms, 2);
+    ArrayList<String> req = new ArrayList<>(Arrays.asList(perms));
+    req.add(ACCESS_MEDIA_LOCATION);
+    if (Build.VERSION.SDK_INT >= 33) req.add(POST_NOTIFICATIONS);
+    requestPermissions(req.toArray(new String[0]), 2);
   }
 
-  void permissions() {
-    if (!allowed() && !shouldShowRequestPermissionRationale(perms[0])) {
+  void openAppSettings() {
+    startActivity(
+        new Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + getPackageName())));
+  }
+
+  void requestKind(String kind) {
+    if (kind.equals("media")) {
+      if (!allowed() && !shouldShowRequestPermissionRationale(perms[0])) openAppSettings();
+      else ask();
+      return;
+    }
+    String p = kind.equals("location") ? ACCESS_MEDIA_LOCATION : POST_NOTIFICATIONS;
+    if (kind.equals("notifications") && Build.VERSION.SDK_INT < 33) {
       startActivity(
-          new Intent(
-              android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-              Uri.parse("package:" + getPackageName())));
+          new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+              .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+      return;
+    }
+    String key = "asked_" + kind;
+    if (has(p) || (getPreferences(0).getBoolean(key, false) && !shouldShowRequestPermissionRationale(p))) {
+      openAppSettings();
     } else {
-      ask();
+      getPreferences(0).edit().putBoolean(key, true).apply();
+      requestPermissions(new String[] {p}, 3);
     }
   }
 

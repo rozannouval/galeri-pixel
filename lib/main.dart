@@ -4,60 +4,45 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_screen.dart';
 import 'services/gallery_channel.dart';
+import 'state/app_settings.dart';
 import 'theme/gapix_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID');
-  runApp(GapixApp(backend: MethodChannelGalleryBackend()));
+  final settings = await AppSettings.load();
+  runApp(GapixApp(backend: MethodChannelGalleryBackend(), settings: settings));
 }
 
-class GapixApp extends StatefulWidget {
-  const GapixApp({super.key, required this.backend});
+class GapixApp extends StatelessWidget {
+  const GapixApp({super.key, required this.backend, required this.settings});
 
   final GalleryBackend backend;
-
-  @override
-  State<GapixApp> createState() => _GapixAppState();
-}
-
-class _GapixAppState extends State<GapixApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
-
-  void _cycleTheme() {
-    setState(() {
-      switch (_themeMode) {
-        case ThemeMode.dark:
-          _themeMode = ThemeMode.light;
-        case ThemeMode.light:
-          _themeMode = ThemeMode.system;
-        case ThemeMode.system:
-          _themeMode = ThemeMode.dark;
-      }
-    });
-  }
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-        return MaterialApp(
-          title: 'Gapix',
-          debugShowCheckedModeBanner: false,
-          themeMode: _themeMode,
-          theme: GapixTheme.build(
-            brightness: Brightness.light,
-            dynamicScheme: lightDynamic,
-          ),
-          darkTheme: GapixTheme.build(
-            brightness: Brightness.dark,
-            dynamicScheme: darkDynamic,
-          ),
-          home: HomeScreen(
-            backend: widget.backend,
-            themeMode: _themeMode,
-            onCycleTheme: _cycleTheme,
-          ),
+        return ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) {
+            final useDynamic = settings.dynamicColor;
+            return MaterialApp(
+              title: 'Gapix',
+              debugShowCheckedModeBanner: false,
+              themeMode: settings.themeMode,
+              theme: GapixTheme.build(
+                brightness: Brightness.light,
+                dynamicScheme: useDynamic ? lightDynamic : null,
+              ),
+              darkTheme: GapixTheme.build(
+                brightness: Brightness.dark,
+                dynamicScheme: useDynamic ? darkDynamic : null,
+              ),
+              home: HomeScreen(backend: backend, settings: settings),
+            );
+          },
         );
       },
     );

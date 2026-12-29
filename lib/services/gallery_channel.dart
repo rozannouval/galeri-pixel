@@ -7,14 +7,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/media_item.dart';
 
+GallerySnapshot _parseSnapshot(String raw) =>
+    GallerySnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+
 abstract class GalleryBackend {
   Future<GallerySnapshot> read();
   Future<Uint8List> thumb(String id, {int side = 400});
   Future<Uint8List> file(String id, {int maxSide = 2048});
-  Future<void> requestPermission();
-  Future<void> setServer({required bool start, required bool edit});
+  Future<MediaDetails> details(String id);
+  Future<void> requestPermission({String kind = 'media'});
+  Future<AppPermissions> permissionStatus();
+  Future<void> setServer({
+    required bool start,
+    required bool edit,
+    String host = 'gapix',
+    int port = 0,
+    int minutes = 120,
+    bool mdns = true,
+  });
   Future<ShareSession> session();
-  Future<void> action(String op, List<String> ids);
+
+  /// Returns true when the action completed (or was approved by the user).
+  Future<bool> action(String op, List<String> ids);
+  Future<void> openGeo(double lat, double lon);
+  Future<int> clearCache();
+  Future<AppInfo> appInfo();
 }
 
 class MethodChannelGalleryBackend implements GalleryBackend {
@@ -29,8 +46,8 @@ class MethodChannelGalleryBackend implements GalleryBackend {
     if (raw == null || raw.isEmpty) {
       return const GallerySnapshot(items: [], allowed: false, full: false);
     }
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    return GallerySnapshot.fromJson(decoded);
+    // Parsing thousands of rows must not block the UI thread while scrolling.
+    return compute(_parseSnapshot, raw);
   }
 
   @override
@@ -58,15 +75,38 @@ class MethodChannelGalleryBackend implements GalleryBackend {
   }
 
   @override
-  Future<void> requestPermission() async {
-    await _channel.invokeMethod<void>('permission');
+  Future<MediaDetails> details(String id) async {
+    final raw = await _channel.invokeMethod<String>('details', {'id': id});
+    return MediaDetails.fromJson(jsonDecode(raw ?? '{}') as Map<String, dynamic>);
   }
 
   @override
-  Future<void> setServer({required bool start, required bool edit}) async {
+  Future<void> requestPermission({String kind = 'media'}) async {
+    await _channel.invokeMethod<void>('permission', {'kind': kind});
+  }
+
+  @override
+  Future<AppPermissions> permissionStatus() async {
+    final raw = await _channel.invokeMethod<String>('permissionStatus');
+    return AppPermissions.fromJson(jsonDecode(raw ?? '{}') as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> setServer({
+    required bool start,
+    required bool edit,
+    String host = 'gapix',
+    int port = 0,
+    int minutes = 120,
+    bool mdns = true,
+  }) async {
     await _channel.invokeMethod<void>('server', {
       'start': start,
       'edit': edit,
+      'host': host,
+      'port': port,
+      'minutes': minutes,
+      'mdns': mdns,
     });
   }
 
@@ -74,16 +114,31 @@ class MethodChannelGalleryBackend implements GalleryBackend {
   Future<ShareSession> session() async {
     final raw = await _channel.invokeMethod<String>('session');
     if (raw == null || raw.isEmpty) return const ShareSession();
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    return ShareSession.fromJson(decoded);
+    return ShareSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
   @override
-  Future<void> action(String op, List<String> ids) async {
-    await _channel.invokeMethod<void>('action', {
+  Future<bool> action(String op, List<String> ids) async {
+    final ok = await _channel.invokeMethod<bool>('action', {
       'op': op,
       'ids': ids,
     });
+    return ok ?? false;
+  }
+
+  @override
+  Future<void> openGeo(double lat, double lon) async {
+    await _channel.invokeMethod<void>('geo', {'lat': lat, 'lon': lon});
+  }
+
+  @override
+  Future<int> clearCache() async =>
+      (await _channel.invokeMethod<int>('clearCache')) ?? 0;
+
+  @override
+  Future<AppInfo> appInfo() async {
+    final raw = await _channel.invokeMethod<String>('appInfo');
+    return AppInfo.fromJson(jsonDecode(raw ?? '{}') as Map<String, dynamic>);
   }
 }
 

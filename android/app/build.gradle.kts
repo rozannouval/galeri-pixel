@@ -25,8 +25,8 @@ android {
         applicationId = "id.localgallery.lan"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "3.1.0"
+        versionCode = 5
+        versionName = "3.2.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -63,6 +63,7 @@ android {
 dependencies {
     implementation("org.jmdns:jmdns:3.6.1")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
 }
 
 kotlin {

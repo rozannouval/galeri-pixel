@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Right-edge fast scroller. Dragging uses finger deltas (not absolute
+/// positions) so the handle never jitters while the list moves underneath it.
 class TimelineScrubber extends StatefulWidget {
   const TimelineScrubber({
     super.key,
     required this.controller,
-    required this.labelForFraction,
+    required this.labelForOffset,
   });
 
   final ScrollController controller;
-  final String Function(double fraction) labelForFraction;
+  final String Function(double offset) labelForOffset;
 
   @override
   State<TimelineScrubber> createState() => _TimelineScrubberState();
@@ -19,6 +21,7 @@ class _TimelineScrubberState extends State<TimelineScrubber> {
   double _fraction = 0;
   bool _dragging = false;
   bool _visible = false;
+  bool _syncQueued = false;
 
   @override
   void initState() {
@@ -42,12 +45,14 @@ class _TimelineScrubberState extends State<TimelineScrubber> {
   }
 
   void _syncFromScroll() {
-    if (_dragging || !widget.controller.hasClients) return;
+    if (!mounted || !widget.controller.hasClients) return;
     final pos = widget.controller.position;
     final max = pos.maxScrollExtent;
-    final show = max > 120;
-    final next = max > 0 ? (pos.pixels / max).clamp(0.0, 1.0) : 0.0;
-    if (show != _visible || (next - _fraction).abs() > 0.002) {
+    final show = max > 240;
+    final next = _dragging
+        ? _fraction
+        : (max > 0 ? (pos.pixels / max).clamp(0.0, 1.0) : 0.0);
+    if (show != _visible || (next - _fraction).abs() > 0.001) {
       setState(() {
         _visible = show;
         _fraction = next;
@@ -55,26 +60,35 @@ class _TimelineScrubberState extends State<TimelineScrubber> {
     }
   }
 
-  void _jumpTo(double localY, double trackHeight) {
+  void _drag(double dy, double trackHeight) {
     if (!widget.controller.hasClients) return;
     final usable = (trackHeight - _thumbHeight).clamp(1.0, double.infinity);
-    final f = ((localY - _thumbHeight * 0.5) / usable).clamp(0.0, 1.0);
-    setState(() {
-      _fraction = f;
-    });
+    final f = (_fraction + dy / usable).clamp(0.0, 1.0);
+    setState(() => _fraction = f);
     widget.controller.jumpTo(f * widget.controller.position.maxScrollExtent);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_visible && !_dragging) return const SizedBox.shrink();
+    // Content can change without any scroll event (filter, sort, resize).
+    if (!_syncQueued) {
+      _syncQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _syncQueued = false;
+        _syncFromScroll();
+      });
+    }
+    if (!_visible) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         final trackHeight = constraints.maxHeight;
         if (trackHeight <= _thumbHeight + 16) return const SizedBox.shrink();
         final top = _fraction * (trackHeight - _thumbHeight);
-        final label = _dragging ? widget.labelForFraction(_fraction) : '';
+        final maxExtent = widget.controller.hasClients
+            ? widget.controller.position.maxScrollExtent
+            : 0.0;
+        final label = _dragging ? widget.labelForOffset(_fraction * maxExtent) : '';
 
         return Stack(
           clipBehavior: Clip.none,
@@ -84,13 +98,8 @@ class _TimelineScrubberState extends State<TimelineScrubber> {
               top: top,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: (d) {
-                  setState(() => _dragging = true);
-                  _jumpTo(top + d.localPosition.dy, trackHeight);
-                },
-                onVerticalDragUpdate: (d) {
-                  _jumpTo(top + d.localPosition.dy, trackHeight);
-                },
+                onVerticalDragStart: (_) => setState(() => _dragging = true),
+                onVerticalDragUpdate: (d) => _drag(d.delta.dy, trackHeight),
                 onVerticalDragEnd: (_) => setState(() => _dragging = false),
                 onVerticalDragCancel: () => setState(() => _dragging = false),
                 child: SizedBox(
@@ -99,22 +108,15 @@ class _TimelineScrubberState extends State<TimelineScrubber> {
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
+                      duration: const Duration(milliseconds: 140),
                       curve: Curves.easeOutCubic,
-                      width: _dragging ? 24 : 12,
+                      width: _dragging ? 24 : 10,
                       height: _thumbHeight,
                       decoration: BoxDecoration(
-                        color: _dragging ? scheme.tertiary : scheme.primary,
+                        color: _dragging
+                            ? scheme.tertiary
+                            : scheme.primary.withValues(alpha: 0.85),
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: _dragging ? 0.28 : 0.16,
-                            ),
-                            blurRadius: _dragging ? 10 : 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                     ),
                   ),
@@ -123,8 +125,8 @@ class _TimelineScrubberState extends State<TimelineScrubber> {
             ),
             if (_dragging && label.isNotEmpty)
               Positioned(
-                right: 36,
-                top: (top + 2).clamp(4.0, trackHeight - 52),
+                right: 38,
+                top: top.clamp(4.0, trackHeight - 52),
                 child: IgnorePointer(
                   child: Material(
                     elevation: 4,

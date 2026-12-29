@@ -149,3 +149,84 @@ class AlbumGroup {
   final MediaItem cover;
   final int count;
 }
+
+class DetailSection {
+  const DetailSection({required this.title, required this.rows});
+
+  final String title;
+  final List<(String, String)> rows;
+}
+
+class MediaDetails {
+  const MediaDetails({required this.sections, this.lat, this.lon});
+
+  final List<DetailSection> sections;
+  final double? lat;
+  final double? lon;
+
+  bool get hasGeo => lat != null && lon != null;
+
+  factory MediaDetails.fromJson(Map<String, dynamic> json) {
+    final raw = (json['sections'] as List<dynamic>?) ?? const [];
+    return MediaDetails(
+      sections: raw.map((s) {
+        final m = s as Map<String, dynamic>;
+        final rows = (m['rows'] as List<dynamic>? ?? const []).map((r) {
+          final pair = r as List<dynamic>;
+          return (pair[0] as String, pair[1] as String);
+        }).toList(growable: false);
+        return DetailSection(title: m['title'] as String, rows: rows);
+      }).toList(growable: false),
+      lat: (json['lat'] as num?)?.toDouble(),
+      lon: (json['lon'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class AppInfo {
+  const AppInfo({
+    this.version = '',
+    this.build = 0,
+    this.package = '',
+    this.sdk = 0,
+    this.android = '',
+    this.device = '',
+  });
+
+  final String version;
+  final int build;
+  final String package;
+  final int sdk;
+  final String android;
+  final String device;
+
+  factory AppInfo.fromJson(Map<String, dynamic> json) => AppInfo(
+        version: (json['version'] as String?) ?? '',
+        build: (json['build'] as num?)?.toInt() ?? 0,
+        package: (json['package'] as String?) ?? '',
+        sdk: (json['sdk'] as num?)?.toInt() ?? 0,
+        android: (json['android'] as String?) ?? '',
+        device: (json['device'] as String?) ?? '',
+      );
+}
+
+class AppPermissions {
+  const AppPermissions({
+    this.allowed = false,
+    this.full = false,
+    this.location = false,
+    this.notifications = false,
+  });
+
+  final bool allowed;
+  final bool full;
+  final bool location;
+  final bool notifications;
+
+  factory AppPermissions.fromJson(Map<String, dynamic> json) => AppPermissions(
+        allowed: json['allowed'] == true,
+        full: json['full'] == true,
+        location: json['location'] == true,
+        notifications: json['notifications'] == true,
+      );
+}

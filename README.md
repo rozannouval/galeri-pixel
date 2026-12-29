@@ -2,13 +2,18 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal.** Lihat foto, putar video, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.1 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 3.2 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi yang tepercaya. Gapix memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang Baru di Versi 3.1
+## Yang Baru di Versi 3.2
 
+- **Pemutar video bawaan**: video diputar langsung di Gapix (play/jeda, geser posisi, �10 detik, ketuk dua kali untuk lompat, kecepatan, bisukan, ulangi, layar penuh).
+- **Viewer foto/video**: aksi Bagikan, Edit, Favorit, Hapus, dan menu titik tiga berisi Detail lengkap (berkas, waktu, resolusi, EXIF kamera, eksposur, lokasi GPS, bitrate video).
+- **Pengaturan**: tema, warna dinamis, ukuran grid, urutan dan pengelompokan, pemutar video, domain/port/durasi sesi Wi-Fi, izin, cache, dan tentang.
+- **Domain kustom**: ubah `gapix.local` menjadi nama sendiri (mis. `rumah.local`) dan pilih port.
+- **Scroll galeri diperbaiki**: tinggi baris pasti, penggeser cepat tanpa bergetar, thumbnail yang terlihat dimuat lebih dulu.
 - **Mobile migrasi ke Flutter + Material 3 Expressive**: menggunakan komponen resmi Google Material 3 (`NavigationBar`, `NavigationRail` responsif, `SearchBar`, `ModalBottomSheet`, `FilledButton`, `SwitchListTile`, `SnackBar`, dan Material Type Scale).
 - **Dynamic Color (Android 12+)**: palet aplikasi otomatis menyesuaikan warna wallpaper perangkat via `dynamic_color`, dengan fallback tema ungu-rose ekspresif khas Gapix.
 - **Identitas visual tetap dipertahankan**: Grid galeri kustom, animasi **Cookie Morphing Selection**, **Timeline Slider** melayang di sisi kanan, dan **Photo Viewer** dengan pinch-to-zoom dan double-tap zoom.
@@ -17,7 +22,7 @@
 
 ## Mulai dalam lima langkah
 
-1. **Pasang di HP.** Pasang `Gapix-3.1-M3.apk` di perangkat Android Anda. Jika Android meminta izin instalasi dari sumber tersebut, berikan hanya jika Anda memercayai sumbernya. Matikan kembali izin itu setelah selesai.
+1. **Pasang di HP.** Pasang `Gapix-3.2.apk` di perangkat Android Anda. Jika Android meminta izin instalasi dari sumber tersebut, berikan hanya jika Anda memercayai sumbernya. Matikan kembali izin itu setelah selesai.
 2. **Buka Gapix dan pilih izin media.** Beri akses penuh untuk menampilkan semua foto dan video lokal yang terindeks Android. Di Android 14 ke atas, Anda juga bisa memilih media tertentu.
 3. **Hubungkan HP dan laptop ke Wi-Fi yang sama.** Di layar utama Gapix, ketuk **Bagikan → Mulai berbagi**. Biarkan **Izinkan kelola file** nonaktif untuk percobaan pertama.
 4. **Buka alamat yang muncul di HP** melalui browser laptop. Jika tertulis `http://gapix.local`, ketik alamat itu. Jika ada angka setelah nama, sertakan juga angkanya. Anda bisa memindai QR dari perangkat lain.
@@ -67,18 +72,18 @@ Hentikan sesi yang sedang berjalan. Di HP, ketuk **Bagikan**, aktifkan **Izinkan
 
 Menutup tab browser tidak menghentikan sesi di HP. Menghentikan sesi memutus semua perangkat sekaligus. File yang sudah diunduh atau dimuat di browser bisa tetap terlihat.
 
-## Verifikasi APK 3.1
+## Verifikasi APK 3.2
 
-Untuk memeriksa apakah berkas Anda sama dengan APK `Gapix-3.1-M3.apk`, bandingkan hasil SHA-256 dengan nilai di bawah ini:
+Untuk memeriksa apakah berkas Anda sama dengan APK `Gapix-3.2.apk`, bandingkan hasil SHA-256 dengan nilai di bawah ini:
 
 ```text
-0d34146d60e96a554d491fe9ded3cb027e6f0d6380315c69013651cfb7011165
+bd5e2f9ea8e26d1890d3f6668943a251f2b4455a449db1c8935bcf83b50a2e64
 ```
 
 Di Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Gapix-3.1-M3.apk -Algorithm SHA256
+Get-FileHash .\Gapix-3.2.apk -Algorithm SHA256
 ```
 
 ## Status pengujian dan laporan masalah

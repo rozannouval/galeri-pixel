@@ -57,6 +57,7 @@ class CookiePetalTile extends StatefulWidget {
     this.onLongPress,
     this.borderRadius = 6,
     this.showDuration = true,
+    this.favorite = false,
   });
 
   final MediaItem item;
@@ -67,6 +68,7 @@ class CookiePetalTile extends StatefulWidget {
   final VoidCallback? onLongPress;
   final double borderRadius;
   final bool showDuration;
+  final bool favorite;
 
   @override
   State<CookiePetalTile> createState() => _CookiePetalTileState();
@@ -114,7 +116,8 @@ class _CookiePetalTileState extends State<CookiePetalTile>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Semantics(
+    return RepaintBoundary(
+      child: Semantics(
       button: true,
       selected: widget.marked,
       label: widget.item.name,
@@ -141,13 +144,26 @@ class _CookiePetalTileState extends State<CookiePetalTile>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ClipPath(
-                    clipper: CookiePetalClipper(p),
-                    child: Transform.scale(
-                      scale: 1.0 - (0.08 * p),
-                      child: child,
+                  p <= 0.001
+                      ? child!
+                      : ClipPath(
+                          clipper: CookiePetalClipper(p),
+                          child: Transform.scale(
+                            scale: 1.0 - (0.08 * p),
+                            child: child,
+                          ),
+                        ),
+                  if (widget.favorite)
+                    const Positioned(
+                      left: 6,
+                      bottom: 5,
+                      child: Icon(
+                        Icons.favorite_rounded,
+                        size: 15,
+                        color: Colors.white,
+                        shadows: [Shadow(blurRadius: 4, color: Colors.black54)],
+                      ),
                     ),
-                  ),
                   if (widget.showDuration && widget.item.isVideo)
                     Positioned(
                       right: 5,
@@ -236,12 +252,14 @@ class _CookiePetalTileState extends State<CookiePetalTile>
                 size: 22,
               ),
             ),
+            filterQuality: FilterQuality.low,
             frameBuilder: (context, child, frame, wasSync) {
               if (wasSync || frame != null) return child;
               return ColoredBox(color: scheme.surfaceContainerHigh);
             },
           ),
         ),
+      ),
       ),
     );
   }

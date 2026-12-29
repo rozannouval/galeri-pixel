@@ -26,14 +26,14 @@ public class Share extends Service {
   volatile javax.jmdns.JmDNS dns;
   android.net.wifi.WifiManager.MulticastLock lock;
 
-  void announce(InetAddress ip, int port) {
+  void announce(InetAddress ip, int port, String name) {
     try {
       android.net.wifi.WifiManager wifi =
           (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
       lock = wifi.createMulticastLock("Gapix");
       lock.setReferenceCounted(false);
       lock.acquire();
-      javax.jmdns.JmDNS d = javax.jmdns.JmDNS.create(ip, "gapix");
+      javax.jmdns.JmDNS d = javax.jmdns.JmDNS.create(ip, name);
       dns = d;
       if (closed) {
         d.close();
@@ -41,7 +41,7 @@ public class Share extends Service {
       }
       d.registerService(
           javax.jmdns.ServiceInfo.create("_http._tcp.local.", "Gapix", port, "path=/"));
-      if (!d.getHostName().equalsIgnoreCase("gapix.local.")) status = direct;
+      if (!d.getHostName().equalsIgnoreCase(name + ".local.")) status = direct;
     } catch (Exception ex) {
       if (!closed) status = direct;
     } finally {
@@ -94,6 +94,17 @@ public class Share extends Service {
                 }
                 if (ip == null) throw new Exception();
                 writable = i.getBooleanExtra("edit", false);
+                String requestedHost = i.getStringExtra("host");
+                final String hostName =
+                    requestedHost != null && requestedHost.matches("[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?")
+                        ? requestedHost
+                        : "gapix";
+                int preferredPort = i.getIntExtra("port", 0);
+                final long sessionMs = Math.max(5, Math.min(1440, i.getIntExtra("minutes", 120))) * 60000L;
+                final boolean mdns = i.getBooleanExtra("mdns", true);
+                android.system.Os.setenv("GAPIX_HOST", hostName, true);
+                android.system.Os.setenv(
+                    "GAPIX_PORT", preferredPort >= 1024 ? Integer.toString(preferredPort) : "0", true);
                 SecureRandom random = new SecureRandom();
                 int number = random.nextInt(10000);
                 long secret = random.nextLong();
@@ -129,10 +140,10 @@ public class Share extends Service {
                       }
                       server = created;
                       direct = "http://" + wifiIp.getHostAddress() + suffix;
-                      status = "http://gapix.local" + suffix;
-                      new Thread(() -> announce(wifiIp, port)).start();
+                      status = mdns ? "http://" + hostName + ".local" + suffix : direct;
+                      if (mdns) new Thread(() -> announce(wifiIp, port, hostName)).start();
                       new Thread(server).start();
-                      handler.postDelayed(endSession, 7200000);
+                      handler.postDelayed(endSession, sessionMs);
                     });
               } catch (Exception e) {
                 handler.post(
