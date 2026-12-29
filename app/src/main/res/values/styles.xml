@@ -1,0 +1,3 @@
+<resources><style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+<item name="android:windowBackground">#140A24</item><item name="android:statusBarColor">#140A24</item><item name="android:navigationBarColor">#140A24</item><item name="android:windowOptOutEdgeToEdgeEnforcement">true</item><item name="colorAccent">#FFABCF</item>
+</style></resources>

@@ -1,0 +1,13 @@
+[package]
+name="gapix"
+version="3.0.0"
+edition="2021"
+[lib]
+crate-type=["cdylib"]
+[dependencies]
+axum={version="0.8",default-features=false,features=["http1","tokio"]}
+tokio={version="1",features=["rt-multi-thread","net","sync","time","macros"]}
+hyper-util={version="0.1",features=["client-legacy","http1","tokio"]}
+[profile.release]
+strip=true
+opt-level="s"

@@ -1,0 +1,206 @@
+//! Public LAN listener. Android's content resolver stays behind a loopback-only adapter.
+use axum::{
+    body::Body,
+    extract::{Request, State},
+    http::{HeaderMap, Method, StatusCode},
+    response::{IntoResponse, Response},
+    Router,
+};
+use hyper_util::{
+    client::legacy::{connect::HttpConnector, Client},
+    rt::TokioExecutor,
+};
+use std::{
+    io::Read,
+    net::{Ipv4Addr, TcpListener},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::oneshot;
+
+static ACTIVE: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
+struct Attempts {
+    errors: u8,
+    retry: Instant,
+}
+struct Session {
+    hosts: [String; 2],
+    pin: String,
+    secret: String,
+    cookie: String,
+    adapter: u16,
+    attempts: Mutex<Attempts>,
+    client: Client<HttpConnector, Body>,
+    write: bool,
+}
+fn header<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
+    h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("")
+}
+async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
+    let headers = req.headers();
+    let host = header(headers, "host");
+    let origin = header(headers, "origin");
+    if !s.hosts.iter().any(|name| name.eq_ignore_ascii_case(host))
+        || (!origin.is_empty() && origin != format!("http://{host}"))
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let path = req.uri().path();
+    let post = req.method() == Method::POST && header(headers, "x-local") == "1";
+    let get = req.method() == Method::GET || req.method() == Method::HEAD;
+    if path == "/login" && post {
+        let mut a = s.attempts.lock().unwrap();
+        if a.retry > Instant::now() {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Terlalu banyak percobaan. Tunggu 60 detik.",
+            )
+                .into_response();
+        }
+        if header(headers, "pin") != s.pin {
+            a.errors += 1;
+            if a.errors >= 5 {
+                a.errors = 0;
+                a.retry = Instant::now() + Duration::from_secs(60);
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "Tunggu 60 detik sebelum mencoba lagi.",
+                )
+                    .into_response();
+            }
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        a.errors = 0;
+        return (
+            [
+                (
+                    "set-cookie",
+                    format!(
+                        "{}; Path=/; HttpOnly; SameSite=Strict; Max-Age=7200",
+                        s.cookie
+                    ),
+                ),
+                ("cache-control", "no-store".to_string()),
+            ],
+            "",
+        )
+            .into_response();
+    }
+    if !matches!(path, "/" | "/app.js")
+        && !header(headers, "cookie")
+            .split(';')
+            .any(|v| v.trim() == s.cookie)
+    {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let read = matches!(
+        path,
+        "/" | "/app.js" | "/list" | "/thumb" | "/file" | "/zip"
+    );
+    let change = matches!(
+        path,
+        "/copy" | "/new" | "/upload" | "/delete" | "/move" | "/rename"
+    );
+    if !(get && read || post && s.write && change) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut target = axum::http::Request::builder()
+        .method(req.method().clone())
+        .uri(format!(
+            "http://127.0.0.1:{}{}",
+            s.adapter,
+            req.uri().path_and_query().unwrap()
+        ))
+        .header("x-gapix", &s.secret)
+        .header("connection", "close");
+    if post {
+        target = target.header("x-local", "1");
+    }
+    for key in ["range", "accept-encoding", "content-length"] {
+        if let Some(value) = headers.get(key) {
+            target = target.header(key, value)
+        }
+    }
+    if path == "/upload" && !headers.contains_key("content-length") {
+        return StatusCode::LENGTH_REQUIRED.into_response();
+    }
+    let Ok(request) = target.body(req.into_body()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match s.client.request(request).await {
+        Ok(response) => response.map(Body::new),
+        Err(_) => (StatusCode::BAD_GATEWAY, "Sesi berakhir. Hubungkan ulang.").into_response(),
+    }
+}
+fn start(ip: Ipv4Addr, adapter: u16, pin: i32, secret: i64, write: bool) -> std::io::Result<u16> {
+    let mut slot = ACTIVE.lock().unwrap();
+    if let Some(stop) = slot.take() {
+        let _ = stop.send(());
+    }
+    let listener = TcpListener::bind((ip, 80))
+        .or_else(|_| TcpListener::bind((ip, 2026)))
+        .or_else(|_| TcpListener::bind((ip, 0)))?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    let suffix = if port == 80 {
+        String::new()
+    } else {
+        format!(":{port}")
+    };
+    let mut rand = [0; 24];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut rand)?;
+    let key = rand.iter().map(|v| format!("{v:02x}")).collect::<String>();
+    let session = Session {
+        hosts: [format!("gapix.local{suffix}"), format!("{ip}{suffix}")],
+        pin: format!("{pin:04}"),
+        secret: secret.to_string(),
+        cookie: format!("gx={key}"),
+        adapter,
+        write,
+        attempts: Mutex::new(Attempts {
+            errors: 0,
+            retry: Instant::now(),
+        }),
+        client: Client::builder(TokioExecutor::new()).build_http(),
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
+    let (tx, rx) = oneshot::channel();
+    *slot = Some(tx);
+    std::thread::Builder::new().spawn(move || {
+        runtime.block_on(async move {
+            if let Ok(sock) = tokio::net::TcpListener::from_std(listener) {
+                let app = Router::new().fallback(route).with_state(Arc::new(session));
+                tokio::select! {_ = rx=>{},_ = async{let _=axum::serve(sock,app).await;}=>{}}
+            }
+        })
+    })?;
+    Ok(port)
+}
+#[no_mangle]
+pub extern "system" fn Java_id_localgallery_lan_Share_startLan(
+    _: usize,
+    _: usize,
+    ip: i32,
+    port: i32,
+    pin: i32,
+    secret: i64,
+    edit: i32,
+) -> i32 {
+    start(
+        Ipv4Addr::from(ip as u32),
+        port as u16,
+        pin,
+        secret,
+        edit != 0,
+    )
+    .unwrap_or(0) as i32
+}
+#[no_mangle]
+pub extern "system" fn Java_id_localgallery_lan_Share_stopLan(_: usize, _: usize) {
+    if let Some(tx) = ACTIVE.lock().unwrap().take() {
+        let _ = tx.send(());
+    }
+}

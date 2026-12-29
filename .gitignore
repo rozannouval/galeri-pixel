@@ -1,0 +1,11 @@
+.gradle/
+**/node_modules/
+**/build/
+**/target/
+*.keystore
+*.jks
+*.p12
+local.properties
+*.jsbundle
+app/src/main/assets/index.android.bundle
+app/src/main/jniLibs/
