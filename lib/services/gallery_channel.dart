@@ -31,6 +31,8 @@ abstract class GalleryBackend {
   /// Returns true when the action completed (or was approved by the user).
   Future<bool> action(String op, List<String> ids);
   Future<SavedMediaResult> saveEdited(Map<String, dynamic> payload);
+  Future<bool> moveItems(List<String> ids, String dest);
+  Future<void> openUrl(String url);
   Future<void> openGeo(double lat, double lon);
   Future<int> clearCache();
   Future<AppInfo> appInfo();
@@ -137,6 +139,20 @@ class MethodChannelGalleryBackend implements GalleryBackend {
       throw StateError('Gagal menyimpan hasil edit.');
     }
     return SavedMediaResult.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
+
+  @override
+  Future<bool> moveItems(List<String> ids, String dest) async {
+    final ok = await _channel.invokeMethod<bool>('move', {
+      'ids': ids,
+      'dest': dest,
+    });
+    return ok ?? false;
+  }
+
+  @override
+  Future<void> openUrl(String url) async {
+    await _channel.invokeMethod<void>('openUrl', {'url': url});
   }
 
   @override

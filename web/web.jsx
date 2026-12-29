@@ -83,10 +83,39 @@ function flower(n = 10, depth = 0.07) {
 function Brand() {
   return (
     <div className="brand">
-      <svg width="38" height="38" viewBox="0 0 64 64">
-        <polygon points={flower(8, 0.16)} fill="#bf9aff" />
-        <path d="M13 43L26 23L36 35L43 28L52 43Z" fill="#31194b" />
-        <circle cx="40" cy="20" r="6" fill="#ff86b9" />
+      <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="gxBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#281548" />
+            <stop offset="100%" stopColor="#150a28" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="16" fill="url(#gxBg)" />
+        <path
+          d="M12 18V12h6M46 12h6v6M52 46v6h-6M18 52h-6v-6"
+          fill="none"
+          stroke="#7b5dc0"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M42 22a15 15 0 1 0 4 12H32"
+          fill="none"
+          stroke="#c6afff"
+          strokeWidth="6.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M22.5 23.5a11.5 11.5 0 0 1 13-3"
+          fill="none"
+          stroke="#f3ecff"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <rect x="38.5" y="13.5" width="12" height="12" rx="3.2" fill="#ffa4ca" />
+        <circle cx="42.8" cy="17.8" r="1.6" fill="#fff2f8" />
       </svg>
       Gapix
     </div>

@@ -1,9 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_release.dart';
 import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
+import '../services/update_checker.dart';
 import '../state/app_settings.dart';
+import '../widgets/gapix_logo.dart';
+import '../widgets/whats_new_sheet.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -24,6 +28,51 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
   AppPermissions _perms = const AppPermissions();
   AppInfo _info = const AppInfo();
+
+  bool _checkingUpdate = false;
+
+  Future<void> _checkUpdateManual() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final info = await UpdateChecker.check(settings: s, force: true);
+      if (!mounted) return;
+      if (info == null) {
+        _toast('Gapix sudah versi terbaru ($kAppVersion).');
+      } else {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            icon: const Icon(Icons.system_update_rounded),
+            title: Text('Pembaruan ${info.version} tersedia'),
+            content: const Text(
+              'Versi baru tersedia di GitHub Releases. Pembaruan tidak wajib. '
+              'Buka halaman unduhan sekarang?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Nanti'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Buka GitHub'),
+              ),
+            ],
+          ),
+        );
+        if (open == true) {
+          await widget.backend.openUrl(info.url);
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        _toast('Tidak dapat terhubung. Periksa koneksi internet Anda.');
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
 
   AppSettings get s => widget.settings;
 
@@ -341,7 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 ],
               ),
               _Section(
-                title: 'Berbagi Wi-Fi',
+                title: 'Share Live',
                 children: [
                   ListTile(
                     leading: const Icon(Icons.router_outlined),
@@ -459,21 +508,82 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 title: 'Tentang',
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.info_outline_rounded),
+                    leading: const GapixLogo(size: 40),
                     title: const Text('Gapix'),
                     subtitle: Text(
-                      'Versi ${_info.version.isEmpty ? "-" : _info.version}'
+                      'Versi ${_info.version.isEmpty ? kAppVersion : _info.version}'
                       '${_info.build > 0 ? " (build ${_info.build})" : ""}\n'
                       '${_info.device}${_info.android.isEmpty ? "" : " · Android ${_info.android}"}',
                     ),
                     isThreeLine: true,
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.shield_outlined),
-                    title: const Text('Keamanan berbagi'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: Material(
+                      color: scheme.tertiaryContainer.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.star_rounded,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                        title: Text(
+                          'Suka menggunakan Gapix?',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onTertiaryContainer,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Beri bintang di GitHub untuk mendukung pengembangan',
+                          style: TextStyle(color: scheme.onTertiaryContainer),
+                        ),
+                        trailing: Icon(
+                          Icons.open_in_new_rounded,
+                          size: 18,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                        onTap: () => widget.backend.openUrl(kRepoUrl),
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    title: const Text('Cek pembaruan otomatis'),
                     subtitle: const Text(
+                      'Maksimal 1× sehari bila terhubung internet (opsional, aplikasi tetap jalan offline)',
+                    ),
+                    value: s.autoCheckUpdate,
+                    onChanged: s.setAutoCheckUpdate,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.system_update_rounded),
+                    title: const Text('Periksa pembaruan sekarang'),
+                    trailing: _checkingUpdate
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.chevron_right_rounded),
+                    onTap: _checkUpdateManual,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.new_releases_outlined),
+                    title: const Text('Catatan rilis (Yang baru)'),
+                    onTap: () => showWhatsNewSheet(context),
+                  ),
+                  const ListTile(
+                    leading: Icon(Icons.copyright_rounded),
+                    title: Text(kAuthorName),
+                    subtitle: Text(kCopyrightLine),
+                  ),
+                  const ListTile(
+                    leading: Icon(Icons.shield_outlined),
+                    title: Text('Keamanan Share Live'),
+                    subtitle: Text(
                       'Sesi memakai HTTP tanpa enkripsi. Gunakan hanya di Wi-Fi pribadi '
-                      'dan hentikan sesi setelah selesai.',
+                      'atau Hotspot Anda dan hentikan sesi setelah selesai.',
                     ),
                   ),
                   ListTile(
@@ -482,12 +592,16 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: 'Gapix',
-                      applicationVersion: _info.version,
+                      applicationVersion:
+                          _info.version.isEmpty ? kAppVersion : _info.version,
                     ),
                   ),
                   ListTile(
                     leading: Icon(Icons.restart_alt_rounded, color: scheme.error),
-                    title: Text('Atur ulang pengaturan', style: TextStyle(color: scheme.error)),
+                    title: Text(
+                      'Atur ulang pengaturan',
+                      style: TextStyle(color: scheme.error),
+                    ),
                     subtitle: const Text('Favorit tetap tersimpan'),
                     onTap: () => _confirm(
                       'Atur ulang pengaturan?',

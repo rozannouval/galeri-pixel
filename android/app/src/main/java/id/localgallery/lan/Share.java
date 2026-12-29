@@ -141,7 +141,7 @@ public class Share extends Service {
         1,
         new Notification.Builder(this, "share")
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("Gapix aktif")
+            .setContentTitle("Gapix Share Live aktif")
             .setContentText("Ketuk untuk melihat PIN atau menghentikan sesi")
             .setOngoing(true)
             .setContentIntent(

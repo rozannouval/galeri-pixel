@@ -15,7 +15,7 @@
     <application
         android:label="Gapix"
         android:name="${applicationName}"
-        android:icon="@drawable/logo"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">
         <activity
             android:name=".Main"

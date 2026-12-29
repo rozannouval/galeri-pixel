@@ -69,6 +69,11 @@ class AppSettings extends ChangeNotifier {
     sessionMinutes = _prefs.getInt('sessionMinutes') ?? 120;
     manageDefault = _prefs.getBool('manageDefault') ?? false;
     networkMode = _enum(ShareNetworkMode.values, 'networkMode', ShareNetworkMode.otomatis);
+    autoCheckUpdate = _prefs.getBool('autoCheckUpdate') ?? true;
+    lastUpdateCheckMs = _prefs.getInt('lastUpdateCheckMs') ?? 0;
+    updateEtag = _prefs.getString('updateEtag') ?? '';
+    dismissedUpdateTag = _prefs.getString('dismissedUpdateTag') ?? '';
+    lastSeenVersion = _prefs.getString('lastSeenVersion') ?? '';
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
   }
 
@@ -100,6 +105,11 @@ class AppSettings extends ChangeNotifier {
   late int sessionMinutes;
   late bool manageDefault;
   late ShareNetworkMode networkMode;
+  late bool autoCheckUpdate;
+  late int lastUpdateCheckMs;
+  late String updateEtag;
+  late String dismissedUpdateTag;
+  late String lastSeenVersion;
   late Set<String> favorites;
 
   T _enum<T extends Enum>(List<T> values, String key, T fallback) {
@@ -205,6 +215,30 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  void setAutoCheckUpdate(bool v) {
+    autoCheckUpdate = v;
+    _prefs.setBool('autoCheckUpdate', v);
+    _changed();
+  }
+
+  void setUpdateCheckMeta({required int checkedAtMs, required String etag}) {
+    lastUpdateCheckMs = checkedAtMs;
+    updateEtag = etag;
+    _prefs.setInt('lastUpdateCheckMs', checkedAtMs);
+    _prefs.setString('updateEtag', etag);
+  }
+
+  void setDismissedUpdateTag(String tag) {
+    dismissedUpdateTag = tag;
+    _prefs.setString('dismissedUpdateTag', tag);
+    _changed();
+  }
+
+  void markVersionSeen(String version) {
+    lastSeenVersion = version;
+    _prefs.setString('lastSeenVersion', version);
+  }
+
   bool isFavorite(String id) => favorites.contains(id);
 
   void setFavorites(Iterable<String> ids, bool value) {
@@ -224,9 +258,13 @@ class AppSettings extends ChangeNotifier {
   void clearFavorites() => setFavorites(favorites.toList(), false);
 
   Future<void> resetPreferences() async {
-    final keep = favorites.toList();
+    final keepFavs = favorites.toList();
+    final keepSeen = lastSeenVersion;
     await _prefs.clear();
-    await _prefs.setStringList('favorites', keep);
+    await _prefs.setStringList('favorites', keepFavs);
+    if (keepSeen.isNotEmpty) {
+      await _prefs.setString('lastSeenVersion', keepSeen);
+    }
     themeMode = ThemeMode.dark;
     dynamicColor = true;
     gridSize = GridSize.sedang;
@@ -241,6 +279,10 @@ class AppSettings extends ChangeNotifier {
     sessionMinutes = 120;
     manageDefault = false;
     networkMode = ShareNetworkMode.otomatis;
+    autoCheckUpdate = true;
+    lastUpdateCheckMs = 0;
+    updateEtag = '';
+    dismissedUpdateTag = '';
     _changed();
   }
 }

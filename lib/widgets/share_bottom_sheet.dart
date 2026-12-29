@@ -40,7 +40,7 @@ class ShareBottomSheet extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    session.isOnline ? 'Gapix di browser' : 'Bagikan via Wi-Fi',
+                    session.isOnline ? 'Share Live aktif' : 'Share Live',
                     style: textTheme.headlineSmall,
                   ),
                 ),
@@ -157,7 +157,7 @@ class ShareBottomSheet extends StatelessWidget {
                 ),
                 onPressed: onStop,
                 icon: const Icon(Icons.stop_circle_outlined),
-                label: const Text('Hentikan sesi'),
+                label: const Text('Hentikan Share Live'),
               ),
             ] else ...[
               Text(
@@ -253,7 +253,7 @@ class ShareBottomSheet extends StatelessWidget {
                         ),
                       )
                     : const Icon(Icons.wifi_tethering_rounded),
-                label: Text(starting ? 'Memulai…' : 'Mulai berbagi'),
+                label: Text(starting ? 'Memulai…' : 'Mulai Share Live'),
               ),
             ],
           ],

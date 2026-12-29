@@ -15,10 +15,16 @@ Future<void> main() async {
 }
 
 class GapixApp extends StatelessWidget {
-  const GapixApp({super.key, required this.backend, required this.settings});
+  const GapixApp({
+    super.key,
+    required this.backend,
+    required this.settings,
+    this.checkUpdates = true,
+  });
 
   final GalleryBackend backend;
   final AppSettings settings;
+  final bool checkUpdates;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +46,11 @@ class GapixApp extends StatelessWidget {
                 brightness: Brightness.dark,
                 dynamicScheme: useDynamic ? darkDynamic : null,
               ),
-              home: HomeScreen(backend: backend, settings: settings),
+              home: HomeScreen(
+                backend: backend,
+                settings: settings,
+                checkUpdates: checkUpdates,
+              ),
             );
           },
         );

@@ -84,13 +84,13 @@ class _CookiePetalTileState extends State<CookiePetalTile>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 340),
       value: widget.marked ? 1.0 : 0.0,
     );
     _animation = CurvedAnimation(
       parent: _controller,
-      curve: const Cubic(0.18, 0.88, 0.24, 1.0),
-      reverseCurve: Curves.easeOutCubic,
+      curve: Curves.easeInOutCubic,
+      reverseCurve: Curves.easeInOutCubic,
     );
   }
 
@@ -149,7 +149,7 @@ class _CookiePetalTileState extends State<CookiePetalTile>
                       : ClipPath(
                           clipper: CookiePetalClipper(p),
                           child: Transform.scale(
-                            scale: 1.0 - (0.08 * p),
+                            scale: 1.0 - (0.12 * p),
                             child: child,
                           ),
                         ),
@@ -202,31 +202,39 @@ class _CookiePetalTileState extends State<CookiePetalTile>
                     Positioned(
                       left: 6,
                       top: 6,
-                      child: Transform.scale(
-                        scale: widget.marked ? (0.85 + 0.15 * p) : 1.0,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: widget.marked
-                                ? scheme.primary
-                                : Colors.black.withValues(alpha: 0.35),
-                            border: Border.all(
-                              color: Colors.white.withValues(
-                                alpha: widget.marked ? 0.95 : 0.85,
-                              ),
-                              width: 1.8,
-                            ),
-                          ),
-                          child: SizedBox(
+                      child: AnimatedOpacity(
+                        opacity: widget.selectionActive || widget.marked ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeInOut,
+                        child: Transform.scale(
+                          scale: 0.88 + 0.12 * p,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeInOutCubic,
                             width: 22,
                             height: 22,
-                            child: widget.marked
-                                ? Icon(
-                                    Icons.check_rounded,
-                                    size: 15,
-                                    color: scheme.onPrimary,
-                                  )
-                                : null,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: widget.marked
+                                  ? scheme.primary
+                                  : Colors.black.withValues(alpha: 0.35),
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: widget.marked ? 0.95 : 0.85,
+                                ),
+                                width: 1.8,
+                              ),
+                            ),
+                            child: AnimatedOpacity(
+                              opacity: widget.marked ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeInOut,
+                              child: Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
                           ),
                         ),
                       ),

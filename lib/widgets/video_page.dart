@@ -15,8 +15,12 @@ String _clock(Duration d) {
   return h > 0 ? '$h:$m:$s' : '$m:$s';
 }
 
-/// One page of the media viewer that plays a video inside the app.
-/// Controls auto-hide after 2.8 s while playing and stay sleek & non-obstructive.
+/// Smooth, responsive in-app video player with:
+/// - Single gesture surface (no competing GestureDetector lag)
+/// - Throttled drag scrubbing with floating timestamp preview
+/// - Buffered progress bar & buffering indicator
+/// - Clean Material 3 Expressive bottom sheet for speed & loop
+/// - Fit / Cover toggle & true landscape fullscreen
 class VideoPage extends StatefulWidget {
   const VideoPage({
     super.key,
@@ -51,17 +55,22 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   bool _muted = false;
   bool _loop = false;
   bool _landscape = false;
+  bool _fillScreen = false;
   bool _scrubbing = false;
+  bool _sheetOpen = false;
+  double? _dragMs;
+  int _lastSeekSentMs = 0;
   double _speed = 1.0;
   bool _resumeOnForeground = false;
   String? _seekHint;
   bool _seekHintRight = false;
+  Offset _lastDoubleTapPos = Offset.zero;
 
   Timer? _hideTimer;
   Timer? _hintTimer;
 
   static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-  static const _autoHideDelay = Duration(milliseconds: 2800);
+  static const _autoHideDelay = Duration(milliseconds: 3000);
 
   @override
   void initState() {
@@ -103,12 +112,16 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   void _scheduleHide() {
     _hideTimer?.cancel();
     final c = _controller;
-    if (!widget.chromeVisible || _scrubbing || c == null || !c.value.isInitialized) {
+    if (!widget.chromeVisible ||
+        _scrubbing ||
+        _sheetOpen ||
+        c == null ||
+        !c.value.isInitialized) {
       return;
     }
     if (!c.value.isPlaying) return;
     _hideTimer = Timer(_autoHideDelay, () {
-      if (!mounted || _scrubbing) return;
+      if (!mounted || _scrubbing || _sheetOpen) return;
       final ctrl = _controller;
       if (ctrl != null && ctrl.value.isPlaying && widget.chromeVisible) {
         widget.onAutoHide?.call();
@@ -122,12 +135,14 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     setState(() {
       _controller = c;
       _error = null;
+      _dragMs = null;
     });
     try {
       await c.initialize();
       if (!mounted || _controller != c) return;
       await c.setLooping(_loop);
       await c.setVolume(_muted ? 0 : 1);
+      await c.setPlaybackSpeed(_speed);
       if (widget.settings.videoAutoplay) await c.play();
       if (mounted) {
         setState(() {});
@@ -213,6 +228,82 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     _scheduleHide();
   }
 
+  Future<void> _openPlaybackOptions(VideoPlayerController c) async {
+    _sheetOpen = true;
+    _hideTimer?.cancel();
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) {
+          return StatefulBuilder(
+            builder: (ctx, setModalState) {
+              final scheme = Theme.of(ctx).colorScheme;
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Opsi pemutaran',
+                        style: Theme.of(ctx).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Kecepatan',
+                        style: Theme.of(ctx)
+                            .textTheme
+                            .labelLarge
+                            ?.copyWith(color: scheme.primary),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in _speeds)
+                            ChoiceChip(
+                              label: Text('${s == s.roundToDouble() ? s.toInt() : s}x'),
+                              selected: (_speed - s).abs() < 0.01,
+                              onSelected: (_) {
+                                setState(() => _speed = s);
+                                setModalState(() {});
+                                c.setPlaybackSpeed(s);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Material(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(18),
+                        clipBehavior: Clip.antiAlias,
+                        child: SwitchListTile(
+                          title: const Text('Ulangi video'),
+                          value: _loop,
+                          onChanged: (v) {
+                            setState(() => _loop = v);
+                            setModalState(() {});
+                            c.setLooping(v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      _sheetOpen = false;
+      _scheduleHide();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -232,278 +323,460 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       ),
     );
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            widget.onToggleChrome();
-          },
-          child: ready
-              ? Center(
-                  child: AspectRatio(
-                    aspectRatio: c.value.aspectRatio,
-                    child: VideoPlayer(c),
-                  ),
-                )
-              : poster,
-        ),
-        if (ready)
-          Positioned.fill(
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onDoubleTap: () => _seekBy(-10),
-                  ),
-                ),
-                const Spacer(),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onDoubleTap: () => _seekBy(10),
-                  ),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Single clean gesture surface: no overlapping GestureDetector lag.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onToggleChrome,
+              onDoubleTapDown: (d) => _lastDoubleTapPos = d.localPosition,
+              onDoubleTap: () {
+                if (!ready) return;
+                if (_lastDoubleTapPos.dx < w * 0.35) {
+                  _seekBy(-10);
+                } else if (_lastDoubleTapPos.dx > w * 0.65) {
+                  _seekBy(10);
+                } else {
+                  _togglePlay();
+                }
+              },
+              child: ready
+                  ? _fillScreen
+                      ? FittedBox(
+                          fit: BoxFit.cover,
+                          clipBehavior: Clip.hardEdge,
+                          child: SizedBox(
+                            width: c.value.size.width > 0 ? c.value.size.width : 16,
+                            height: c.value.size.height > 0 ? c.value.size.height : 9,
+                            child: VideoPlayer(c),
+                          ),
+                        )
+                      : Center(
+                          child: AspectRatio(
+                            aspectRatio: c.value.aspectRatio,
+                            child: VideoPlayer(c),
+                          ),
+                        )
+                  : poster,
             ),
-          ),
-        if (widget.active && c != null && !ready && _error == null)
-          const Center(child: CircularProgressIndicator()),
-        if (_error != null)
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white70, size: 40),
-                const SizedBox(height: 10),
-                Text(_error!, style: const TextStyle(color: Colors.white70)),
-                const SizedBox(height: 14),
-                FilledButton.tonalIcon(
-                  onPressed: () => widget.backend.action('open_with', [widget.item.id]),
-                  icon: const Icon(Icons.open_in_new_rounded),
-                  label: const Text('Buka dengan aplikasi lain'),
-                ),
-              ],
-            ),
-          ),
-        if (_seekHint != null)
-          Align(
-            alignment: _seekHintRight ? const Alignment(0.65, 0) : const Alignment(-0.65, 0),
-            child: IgnorePointer(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
+            if (widget.active && c != null && !ready && _error == null)
+              const Center(child: CircularProgressIndicator()),
+            if (_error != null)
+              Center(
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      _seekHintRight ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
-                      color: Colors.white,
-                      size: 18,
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: Colors.white70,
+                      size: 42,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _seekHint!,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    const SizedBox(height: 10),
+                    Text(_error!, style: const TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 14),
+                    FilledButton.tonalIcon(
+                      onPressed: () =>
+                          widget.backend.action('open_with', [widget.item.id]),
+                      icon: const Icon(Icons.open_in_new_rounded),
+                      label: const Text('Buka dengan aplikasi lain'),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-        if (ready)
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: !widget.chromeVisible,
-              child: AnimatedOpacity(
-                opacity: widget.chromeVisible ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: ValueListenableBuilder<VideoPlayerValue>(
-                  valueListenable: c,
-                  builder: (context, v, _) {
-                    final total = v.duration.inMilliseconds;
-                    final pos = v.position.inMilliseconds.clamp(0, total > 0 ? total : 1);
-                    return Stack(
+            if (_seekHint != null)
+              Align(
+                alignment: _seekHintRight
+                    ? const Alignment(0.66, 0)
+                    : const Alignment(-0.66, 0),
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Center(
-                          child: IconButton.filled(
-                            iconSize: 32,
-                            style: IconButton.styleFrom(
-                              backgroundColor: Colors.black45,
-                              foregroundColor: Colors.white,
-                              fixedSize: const Size(56, 56),
-                            ),
-                            tooltip: v.isPlaying ? 'Jeda' : 'Putar',
-                            onPressed: _togglePlay,
-                            icon: Icon(
-                              v.isPlaying
-                                  ? Icons.pause_rounded
-                                  : (v.position >= v.duration && total > 0
-                                      ? Icons.replay_rounded
-                                      : Icons.play_arrow_rounded),
+                        Icon(
+                          _seekHintRight
+                              ? Icons.fast_forward_rounded
+                              : Icons.fast_rewind_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _seekHint!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (ready)
+              ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: c,
+                builder: (context, v, _) {
+                  final total = v.duration.inMilliseconds;
+                  final safeTotal = total > 0 ? total : 1;
+                  final posMs = (_dragMs ?? v.position.inMilliseconds.toDouble())
+                      .clamp(0.0, safeTotal.toDouble());
+                  final bufferedMs = v.buffered.isNotEmpty
+                      ? v.buffered.last.end.inMilliseconds
+                          .clamp(0, safeTotal)
+                          .toDouble()
+                      : 0.0;
+                  final ended = v.position >= v.duration && total > 0;
+                  final speedLabel = _speed == _speed.roundToDouble()
+                      ? '${_speed.toInt()}x'
+                      : '${_speed}x';
+
+                  return Stack(
+                    children: [
+                      if (v.isBuffering && !_scrubbing)
+                        const Center(
+                          child: IgnorePointer(
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 3,
+                                color: Colors.white70,
+                              ),
                             ),
                           ),
                         ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            padding: EdgeInsets.fromLTRB(
-                              12,
-                              26,
-                              4,
-                              widget.controlsBottom,
-                            ),
-                            decoration: const BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Colors.transparent, Color(0xB0000000)],
-                              ),
-                            ),
-                            child: Row(
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          ignoring: !widget.chromeVisible,
+                          child: AnimatedOpacity(
+                            opacity: widget.chromeVisible ? 1 : 0,
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeInOut,
+                            child: Stack(
                               children: [
-                                SizedBox(
-                                  width: 40,
-                                  child: Text(
-                                    _clock(v.position),
-                                    textAlign: TextAlign.right,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                                // Compact expressive center controls: -10s / Play / +10s
+                                Center(
+                                  child: AnimatedScale(
+                                    scale: widget.chromeVisible ? 1.0 : 0.92,
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOutCubic,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton.filled(
+                                          tooltip: 'Mundur 10 detik',
+                                          style: IconButton.styleFrom(
+                                            backgroundColor: Colors.black38,
+                                            foregroundColor: Colors.white,
+                                            fixedSize: const Size(44, 44),
+                                          ),
+                                          onPressed: () => _seekBy(-10),
+                                          icon: const Icon(Icons.replay_10_rounded),
+                                        ),
+                                        const SizedBox(width: 18),
+                                        IconButton.filled(
+                                          tooltip: v.isPlaying ? 'Jeda' : 'Putar',
+                                          style: IconButton.styleFrom(
+                                            backgroundColor: Colors.black54,
+                                            foregroundColor: Colors.white,
+                                            fixedSize: const Size(62, 62),
+                                          ),
+                                          onPressed: _togglePlay,
+                                          icon: AnimatedSwitcher(
+                                            duration:
+                                                const Duration(milliseconds: 160),
+                                            child: Icon(
+                                              v.isPlaying
+                                                  ? Icons.pause_rounded
+                                                  : (ended
+                                                      ? Icons.replay_rounded
+                                                      : Icons.play_arrow_rounded),
+                                              key: ValueKey(
+                                                v.isPlaying
+                                                    ? 'pause'
+                                                    : (ended ? 'replay' : 'play'),
+                                              ),
+                                              size: 34,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 18),
+                                        IconButton.filled(
+                                          tooltip: 'Maju 10 detik',
+                                          style: IconButton.styleFrom(
+                                            backgroundColor: Colors.black38,
+                                            foregroundColor: Colors.white,
+                                            fixedSize: const Size(44, 44),
+                                          ),
+                                          onPressed: () => _seekBy(10),
+                                          icon:
+                                              const Icon(Icons.forward_10_rounded),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                                Expanded(
-                                  child: SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      activeTrackColor: scheme.tertiary,
-                                      thumbColor: scheme.tertiary,
-                                      inactiveTrackColor: Colors.white30,
-                                      overlayShape: const RoundSliderOverlayShape(
-                                        overlayRadius: 14,
+                                // Floating scrub preview pill while dragging
+                                if (_scrubbing)
+                                  Positioned(
+                                    bottom: widget.controlsBottom + 60,
+                                    left: 0,
+                                    right: 0,
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black87,
+                                          borderRadius: BorderRadius.circular(18),
+                                        ),
+                                        child: Text(
+                                          '${_clock(Duration(milliseconds: posMs.round()))} / ${_clock(v.duration)}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                      thumbShape: const RoundSliderThumbShape(
-                                        enabledThumbRadius: 6,
+                                    ),
+                                  ),
+                                // Sleek single-row bottom bar over subtle gradient
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Container(
+                                    padding: EdgeInsets.fromLTRB(
+                                      12,
+                                      28,
+                                      6,
+                                      widget.controlsBottom,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.transparent,
+                                          Color(0xC0000000),
+                                        ],
                                       ),
-                                      trackHeight: 3,
                                     ),
-                                    child: Slider(
-                                      min: 0,
-                                      max: (total > 0 ? total : 1).toDouble(),
-                                      value: pos.toDouble(),
-                                      onChangeStart: (_) {
-                                        _scrubbing = true;
-                                        _hideTimer?.cancel();
-                                      },
-                                      onChanged: (x) =>
-                                          c.seekTo(Duration(milliseconds: x.round())),
-                                      onChangeEnd: (_) {
-                                        _scrubbing = false;
-                                        _scheduleHide();
-                                      },
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 38,
+                                          child: Text(
+                                            _clock(
+                                              Duration(milliseconds: posMs.round()),
+                                            ),
+                                            textAlign: TextAlign.right,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11.5,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              // Buffered progress underlay
+                                              Padding(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 14,
+                                                ),
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  child: LinearProgressIndicator(
+                                                    minHeight: 3,
+                                                    value: (bufferedMs / safeTotal)
+                                                        .clamp(0.0, 1.0),
+                                                    backgroundColor:
+                                                        Colors.white24,
+                                                    valueColor:
+                                                        const AlwaysStoppedAnimation(
+                                                      Colors.white38,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              SliderTheme(
+                                                data: SliderTheme.of(context)
+                                                    .copyWith(
+                                                  activeTrackColor: scheme.tertiary,
+                                                  thumbColor: scheme.tertiary,
+                                                  inactiveTrackColor:
+                                                      Colors.transparent,
+                                                  overlayShape:
+                                                      const RoundSliderOverlayShape(
+                                                    overlayRadius: 14,
+                                                  ),
+                                                  thumbShape:
+                                                      const RoundSliderThumbShape(
+                                                    enabledThumbRadius: 6,
+                                                  ),
+                                                  trackHeight: 3,
+                                                ),
+                                                child: Slider(
+                                                  min: 0,
+                                                  max: safeTotal.toDouble(),
+                                                  value: posMs,
+                                                  onChangeStart: (x) {
+                                                    _hideTimer?.cancel();
+                                                    setState(() {
+                                                      _scrubbing = true;
+                                                      _dragMs = x;
+                                                    });
+                                                  },
+                                                  onChanged: (x) {
+                                                    setState(() => _dragMs = x);
+                                                    final now = DateTime.now()
+                                                        .millisecondsSinceEpoch;
+                                                    if (now - _lastSeekSentMs >=
+                                                        120) {
+                                                      _lastSeekSentMs = now;
+                                                      c.seekTo(
+                                                        Duration(
+                                                          milliseconds: x.round(),
+                                                        ),
+                                                      );
+                                                    }
+                                                  },
+                                                  onChangeEnd: (x) {
+                                                    c.seekTo(
+                                                      Duration(
+                                                        milliseconds: x.round(),
+                                                      ),
+                                                    );
+                                                    setState(() {
+                                                      _scrubbing = false;
+                                                      _dragMs = null;
+                                                    });
+                                                    _scheduleHide();
+                                                  },
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: 38,
+                                          child: Text(
+                                            _clock(v.duration),
+                                            style: const TextStyle(
+                                              color: Colors.white70,
+                                              fontSize: 11.5,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: _muted ? 'Suarakan' : 'Bisukan',
+                                          color: Colors.white,
+                                          iconSize: 20,
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () {
+                                            setState(() => _muted = !_muted);
+                                            c.setVolume(_muted ? 0 : 1);
+                                            _scheduleHide();
+                                          },
+                                          icon: Icon(
+                                            _muted
+                                                ? Icons.volume_off_rounded
+                                                : Icons.volume_up_rounded,
+                                          ),
+                                        ),
+                                        InkWell(
+                                          borderRadius: BorderRadius.circular(14),
+                                          onTap: () => _openPlaybackOptions(c),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 6,
+                                            ),
+                                            child: Text(
+                                              speedLabel,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: _fillScreen ? 'Pas layar' : 'Isi layar',
+                                          color: Colors.white,
+                                          iconSize: 20,
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () {
+                                            setState(() => _fillScreen = !_fillScreen);
+                                            _scheduleHide();
+                                          },
+                                          icon: Icon(
+                                            _fillScreen
+                                                ? Icons.fit_screen_rounded
+                                                : Icons.crop_free_rounded,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Layar penuh',
+                                          color: Colors.white,
+                                          iconSize: 22,
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () {
+                                            _setLandscape(!_landscape);
+                                            _scheduleHide();
+                                          },
+                                          icon: Icon(
+                                            _landscape
+                                                ? Icons.fullscreen_exit_rounded
+                                                : Icons.fullscreen_rounded,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 40,
-                                  child: Text(
-                                    _clock(v.duration),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11.5,
-                                      fontFeatures: [FontFeature.tabularFigures()],
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: _muted ? 'Suarakan' : 'Bisukan',
-                                  color: Colors.white,
-                                  iconSize: 20,
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () {
-                                    setState(() => _muted = !_muted);
-                                    c.setVolume(_muted ? 0 : 1);
-                                    _scheduleHide();
-                                  },
-                                  icon: Icon(
-                                    _muted
-                                        ? Icons.volume_off_rounded
-                                        : Icons.volume_up_rounded,
-                                  ),
-                                ),
-                                PopupMenuButton<String>(
-                                  tooltip: 'Opsi pemutaran',
-                                  iconColor: Colors.white,
-                                  iconSize: 20,
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(Icons.tune_rounded),
-                                  onOpened: () => _hideTimer?.cancel(),
-                                  onCanceled: _scheduleHide,
-                                  onSelected: (val) {
-                                    if (val == 'loop') {
-                                      setState(() => _loop = !_loop);
-                                      c.setLooping(_loop);
-                                    } else if (val.startsWith('speed:')) {
-                                      final s = double.parse(val.substring(6));
-                                      setState(() => _speed = s);
-                                      c.setPlaybackSpeed(s);
-                                    }
-                                    _scheduleHide();
-                                  },
-                                  itemBuilder: (_) => [
-                                    CheckedPopupMenuItem<String>(
-                                      value: 'loop',
-                                      checked: _loop,
-                                      child: const Text('Ulangi video'),
-                                    ),
-                                    const PopupMenuDivider(),
-                                    for (final s in _speeds)
-                                      CheckedPopupMenuItem<String>(
-                                        value: 'speed:$s',
-                                        checked: (_speed - s).abs() < 0.01,
-                                        child: Text('Kecepatan ${s}x'),
-                                      ),
-                                  ],
-                                ),
-                                IconButton(
-                                  tooltip: 'Layar penuh',
-                                  color: Colors.white,
-                                  iconSize: 22,
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () {
-                                    _setLandscape(!_landscape);
-                                    _scheduleHide();
-                                  },
-                                  icon: Icon(
-                                    _landscape
-                                        ? Icons.fullscreen_exit_rounded
-                                        : Icons.fullscreen_rounded,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                    ],
+                  );
+                },
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

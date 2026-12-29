@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle viewfinder corner ticks (signature photography frame) -->
+    <path
+        android:pathData="M31,37 L31,31 L37,31 M71,31 L77,31 L77,37 M77,71 L77,77 L71,77 M37,77 L31,77 L31,71"
+        android:strokeColor="#6E52A8"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Sculpted geometric Aperture-G body -->
+    <path
+        android:pathData="M67,41 A19,19 0 1,0 72,56 L55,56"
+        android:strokeColor="#C6AFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Inner lens highlight arc -->
+    <path
+        android:pathData="M43,43 A14.5,14.5 0 0,1 59,39"
+        android:strokeColor="#F2EBFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Coral-rose pixel spark floating in the G aperture notch -->
+    <path
+        android:pathData="M65,33 L73,33 A3,3 0 0,1 76,36 L76,44 A3,3 0 0,1 73,47 L65,47 A3,3 0 0,1 62,44 L62,36 A3,3 0 0,1 65,33 Z"
+        android:fillColor="#FFA4CA" />
+    <!-- Tiny specular glint inside the pixel spark -->
+    <path
+        android:pathData="M67.5,38 A1.6,1.6 0 1,1 67.49,38 Z"
+        android:fillColor="#FFF0F7" />
+</vector>

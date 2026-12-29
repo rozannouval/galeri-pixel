@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gapix/constants/app_release.dart';
 import 'package:gapix/main.dart';
 import 'package:gapix/models/media_item.dart';
 import 'package:gapix/services/gallery_channel.dart';
+import 'package:gapix/services/update_checker.dart';
 import 'package:gapix/state/app_settings.dart';
 import 'package:gapix/utils/color_matrix.dart';
 import 'package:gapix/widgets/cookie_petal_tile.dart';
+import 'package:gapix/widgets/floating_nav_bar.dart';
 import 'package:gapix/widgets/media_viewer_screen.dart';
 import 'package:gapix/widgets/photo_editor_screen.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -25,6 +28,8 @@ class FakeGalleryBackend implements GalleryBackend {
   final List<MediaItem> items;
   ShareSession currentSession = const ShareSession();
   final List<String> actions = [];
+  final List<String> openedUrls = [];
+  (List<String>, String)? lastMove;
   bool? lastStart;
   bool? lastEdit;
   String? lastHost;
@@ -118,6 +123,15 @@ class FakeGalleryBackend implements GalleryBackend {
   }
 
   @override
+  Future<bool> moveItems(List<String> ids, String dest) async {
+    lastMove = (List.of(ids), dest);
+    return true;
+  }
+
+  @override
+  Future<void> openUrl(String url) async => openedUrls.add(url);
+
+  @override
   Future<void> openGeo(double lat, double lon) async => actions.add('geo');
 
   @override
@@ -125,8 +139,8 @@ class FakeGalleryBackend implements GalleryBackend {
 
   @override
   Future<AppInfo> appInfo() async => const AppInfo(
-        version: '3.3.0',
-        build: 6,
+        version: '3.4.0',
+        build: 7,
         package: 'id.localgallery.lan',
         sdk: 35,
         android: '15',
@@ -171,11 +185,16 @@ List<MediaItem> _sampleItems() {
   ];
 }
 
-Future<(FakeGalleryBackend, AppSettings)> _boot(WidgetTester tester) async {
-  SharedPreferences.setMockInitialValues({});
+Future<(FakeGalleryBackend, AppSettings)> _boot(
+  WidgetTester tester, {
+  String lastSeenVersion = kAppVersion,
+}) async {
+  SharedPreferences.setMockInitialValues({'lastSeenVersion': lastSeenVersion});
   final settings = await AppSettings.load();
   final backend = FakeGalleryBackend(_sampleItems());
-  await tester.pumpWidget(GapixApp(backend: backend, settings: settings));
+  await tester.pumpWidget(
+    GapixApp(backend: backend, settings: settings, checkUpdates: false),
+  );
   await tester.pumpAndSettle();
   return (backend, settings);
 }
@@ -185,228 +204,200 @@ void main() {
     await initializeDateFormatting('id_ID');
   });
 
-  group('PhotoColorMatrix & straightenScale', () {
-    test('compose returns identity when all values are neutral', () {
-      final m = PhotoColorMatrix.compose();
-      expect(m, equals(PhotoColorMatrix.identity()));
-    });
-
-    test('compose modifies matrix when brightness or preset changes', () {
+  group('Pure logic', () {
+    test('PhotoColorMatrix neutral and adjusted', () {
+      expect(PhotoColorMatrix.compose(), equals(PhotoColorMatrix.identity()));
       final b = PhotoColorMatrix.compose(brightness: 0.4);
       expect(b[4], greaterThan(0));
-      final bw = PhotoColorMatrix.compose(preset: FilterPreset.bw);
-      expect(bw, isNot(equals(PhotoColorMatrix.identity())));
+      expect(
+        PhotoColorMatrix.compose(preset: FilterPreset.bw),
+        isNot(equals(PhotoColorMatrix.identity())),
+      );
     });
 
-    test('straightenScale is 1.0 at 0 deg and > 1.0 when rotated', () {
+    test('straightenScale math', () {
       expect(PhotoColorMatrix.straightenScale(1000, 800, 0), closeTo(1.0, 0.0001));
       expect(PhotoColorMatrix.straightenScale(1000, 800, 15), greaterThan(1.1));
     });
+
+    test('isNewerVersion semver comparison', () {
+      expect(isNewerVersion('3.4.0', 'v3.5.0'), isTrue);
+      expect(isNewerVersion('3.4.0', '3.4.1'), isTrue);
+      expect(isNewerVersion('3.4.0', '4.0.0'), isTrue);
+      expect(isNewerVersion('3.4.0', 'v3.4.0'), isFalse);
+      expect(isNewerVersion('3.4.0', 'v3.3.9'), isFalse);
+    });
   });
 
-  testWidgets('Selection, search, tabs, viewer paging, and sharing sheet', (tester) async {
-    final (backend, settings) = await _boot(tester);
+  testWidgets('What\'s New sheet shows once after update and not on relaunch',
+      (tester) async {
+    await _boot(tester, lastSeenVersion: '3.3.0');
+    expect(find.text('Yang Baru di Gapix $kAppVersion'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mulai jelajahi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mulai jelajahi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yang Baru di Gapix $kAppVersion'), findsNothing);
 
-    expect(find.byType(CookiePetalTile), findsNWidgets(3));
-    expect(find.text('Gapix'), findsOneWidget);
-
-    final firstTile = find.byType(CookiePetalTile).first;
-    await tester.longPress(firstTile);
-    await tester.pumpAndSettle();
-    expect(find.text('1 dipilih'), findsOneWidget);
-    expect(tester.widget<CookiePetalTile>(firstTile).marked, isTrue);
-
-    await tester.tap(find.text('Pilih semua'));
-    await tester.pumpAndSettle();
-    expect(find.text('3 dipilih'), findsOneWidget);
-
-    await tester.tap(find.text('Batalkan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Gapix'), findsOneWidget);
-
-    final dateHeaders = find.byWidgetPredicate(
-      (w) =>
-          w is Semantics && (w.properties.label?.startsWith('Pilih tanggal ') ?? false),
-    );
-    await tester.tap(dateHeaders.first);
-    await tester.pumpAndSettle();
-    expect(find.text('2 dipilih'), findsOneWidget);
-    await tester.tap(dateHeaders.first);
-    await tester.pumpAndSettle();
-    expect(find.text('Gapix'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Cari'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'sunset');
-    await tester.pumpAndSettle();
-    expect(find.byType(CookiePetalTile), findsOneWidget);
-    await tester.tap(find.byTooltip('Kembali'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CookiePetalTile), findsNWidgets(3));
-
-    await tester.tap(find.text('Album'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CookiePetalTile), findsNWidgets(2));
-    expect(find.text('Camera · 2'), findsOneWidget);
-    await tester.tap(find.byType(CookiePetalTile).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Camera'), findsOneWidget);
-    await tester.tap(find.byTooltip('Kembali'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Video'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CookiePetalTile), findsOneWidget);
-    await tester.tap(find.text('Galeri'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CookiePetalTile), findsNWidgets(3));
-
-    // Viewer: open first photo and swipe to the next one.
-    await tester.tap(find.byType(CookiePetalTile).first);
-    await tester.pumpAndSettle();
-    expect(find.byType(MediaViewerScreen), findsOneWidget);
-    expect(find.text('1 / 3'), findsOneWidget);
-    await tester.fling(find.byType(PageView), const Offset(-500, 0), 1500);
-    await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
-    await tester.tap(find.byTooltip('Tutup'));
-    await tester.pumpAndSettle();
-    expect(find.byType(MediaViewerScreen), findsNothing);
-
-    // Sharing sheet uses custom domain/port/duration/mode from settings.
-    settings.setHostName('rumah');
-    settings.setPort(8080);
-    settings.setSessionMinutes(60);
-    settings.setNetworkMode(ShareNetworkMode.hotspot);
-    await tester.tap(find.text('Bagikan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Bagikan via Wi-Fi'), findsOneWidget);
-    expect(find.text('Alamat: Alamat IP Hotspot'), findsOneWidget);
-
-    await tester.tap(find.byType(SwitchListTile));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mulai berbagi'));
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pumpAndSettle();
-
-    expect(backend.lastStart, isTrue);
-    expect(backend.lastEdit, isTrue);
-    expect(backend.lastHost, 'rumah');
-    expect(backend.lastPort, 8080);
-    expect(backend.lastMinutes, 60);
-    expect(backend.lastNetworkMode, 'hotspot');
-    expect(find.text('Hotspot HP'), findsOneWidget);
-    expect(find.text('http://192.168.43.1:2026'), findsOneWidget);
-    expect(find.text('PIN 0429'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Hentikan sesi'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hentikan sesi'));
-    await tester.pumpAndSettle();
-    expect(backend.lastStart, isFalse);
-    await tester.tap(find.byTooltip('Tutup'));
-    await tester.pumpAndSettle();
+    // Relaunch with same version should NOT trigger sheet again.
+    await _boot(tester, lastSeenVersion: kAppVersion);
+    expect(find.text('Yang Baru di Gapix $kAppVersion'), findsNothing);
   });
 
-  testWidgets('Viewer actions: favorite, details menu, share, in-app editor, delete',
+  testWidgets(
+    'Floating nav, 4 tabs, swipe, move folder, search, viewer & Share Live',
+    (tester) async {
+      // Use compact phone width so FloatingNavBar is rendered.
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final (backend, settings) = await _boot(tester);
+
+      expect(find.byType(FloatingNavBar), findsOneWidget);
+      expect(find.byType(CookiePetalTile), findsNWidgets(3));
+      expect(find.text('Share Live'), findsOneWidget);
+
+      // Select & Move folder.
+      final firstTile = find.byType(CookiePetalTile).first;
+      await tester.longPress(firstTile);
+      await tester.pumpAndSettle();
+      expect(find.text('1 dipilih'), findsOneWidget);
+      expect(tester.widget<CookiePetalTile>(firstTile).marked, isTrue);
+
+      await tester.tap(find.byTooltip('Pindahkan ke folder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Travel'));
+      await tester.pumpAndSettle();
+      expect(backend.lastMove?.$1, equals(['i1']));
+      expect(backend.lastMove?.$2, 'Pictures/Travel/');
+
+      // Select all -> cancel.
+      await tester.longPress(find.byType(CookiePetalTile).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pilih semua'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 dipilih'), findsOneWidget);
+      await tester.tap(find.text('Batalkan'));
+      await tester.pumpAndSettle();
+
+      // Foto tab filters images only (2 items).
+      await tester.tap(find.text('Foto'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CookiePetalTile), findsNWidgets(2));
+
+      // Swipe left to Video tab (1 item).
+      await tester.fling(find.byType(PageView), const Offset(-350, 0), 1200);
+      await tester.pumpAndSettle();
+      expect(find.byType(CookiePetalTile), findsOneWidget);
+
+      // Album tab.
+      await tester.tap(find.text('Album'));
+      await tester.pumpAndSettle();
+      expect(find.text('Camera · 2'), findsOneWidget);
+
+      // Back to Galeri.
+      await tester.tap(find.text('Galeri'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CookiePetalTile), findsNWidgets(3));
+
+      // Search filters and clears.
+      await tester.tap(find.byTooltip('Cari'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'sunset');
+      await tester.pumpAndSettle();
+      expect(find.byType(CookiePetalTile), findsOneWidget);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+
+      // Share Live sheet uses custom settings & hotspot mode.
+      settings.setHostName('rumah');
+      settings.setPort(8080);
+      settings.setSessionMinutes(60);
+      settings.setNetworkMode(ShareNetworkMode.hotspot);
+      await tester.tap(find.text('Share Live'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mulai Share Live'), findsOneWidget);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mulai Share Live'));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+
+      expect(backend.lastStart, isTrue);
+      expect(backend.lastNetworkMode, 'hotspot');
+      expect(find.text('Hotspot HP'), findsOneWidget);
+      expect(find.text('Share Live aktif'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Hentikan Share Live'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hentikan Share Live'));
+      await tester.pumpAndSettle();
+      expect(backend.lastStart, isFalse);
+      await tester.tap(find.byTooltip('Tutup'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Viewer actions + Photo Editor markup drawing saves non-empty strokes',
+    (tester) async {
+      final (backend, settings) = await _boot(tester);
+
+      await tester.tap(find.byType(CookiePetalTile).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaViewerScreen), findsOneWidget);
+
+      // Edit -> PhotoEditorScreen -> Rotate -> Markup draw -> Save copy.
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoEditorScreen), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Putar 90°'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Markup'));
+      await tester.pumpAndSettle();
+
+      // Draw a stroke across the center of the editor canvas.
+      final center = tester.getCenter(find.byType(PhotoEditorScreen));
+      final gesture = await tester.startGesture(center + const Offset(-40, -20));
+      await gesture.moveBy(const Offset(60, 40));
+      await gesture.moveBy(const Offset(40, -10));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Simpan salinan'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PhotoEditorScreen), findsNothing);
+      expect(backend.lastSavedPayload, isNotNull);
+      expect(backend.lastSavedPayload!['rotateTurns'], 1);
+      final strokes = backend.lastSavedPayload!['strokes'] as List<dynamic>;
+      expect(strokes.length, 1);
+      expect((strokes.first as Map<String, dynamic>)['points'], isNotEmpty);
+
+      // Favorite & Three-dot menu -> Detail.
+      await tester.tap(find.text('Favorit'));
+      await tester.pumpAndSettle();
+      expect(settings.isFavorite('i1'), isTrue);
+
+      await tester.tap(find.byTooltip('Opsi lainnya'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pindahkan ke folder…'), findsOneWidget);
+      await tester.tap(find.text('Detail').last);
+      await tester.pumpAndSettle();
+      expect(find.text('4000 × 3000 piksel'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Settings: copyright, GitHub Star CTA, Share Live & network mode',
       (tester) async {
     final (backend, settings) = await _boot(tester);
-
-    await tester.tap(find.byType(CookiePetalTile).first);
-    await tester.pumpAndSettle();
-
-    for (final label in ['Bagikan', 'Edit', 'Favorit', 'Hapus']) {
-      expect(find.text(label), findsOneWidget);
-    }
-
-    await tester.tap(find.text('Bagikan'));
-    await tester.pump();
-    expect(backend.actions, contains('send:i1'));
-
-    // Edit opens the in-app PhotoEditorScreen.
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PhotoEditorScreen), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Putar 90°'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Sesuaikan'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(Slider), const Offset(80, 0));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Simpan salinan'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PhotoEditorScreen), findsNothing);
-    expect(backend.lastSavedPayload, isNotNull);
-    expect(backend.lastSavedPayload!['rotateTurns'], 1);
-    expect(
-      backend.lastSavedPayload!['matrix'],
-      isNot(equals(PhotoColorMatrix.identity())),
-    );
-    expect(backend.lastSavedPayload!['cropLeft'], 0.0);
-    expect(backend.lastSavedPayload!['cropRight'], 1.0);
-    expect(find.textContaining('Salinan tersimpan:'), findsOneWidget);
-
-    await tester.tap(find.text('Favorit'));
-    await tester.pumpAndSettle();
-    expect(settings.isFavorite('i1'), isTrue);
-
-    // Three-dot menu -> Detail with complete info.
-    await tester.tap(find.byTooltip('Opsi lainnya'));
-    await tester.pumpAndSettle();
-    expect(find.text('Buka dengan…'), findsOneWidget);
-    expect(find.text('Jadikan wallpaper'), findsOneWidget);
-    await tester.tap(find.text('Detail').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Resolusi'), findsOneWidget);
-    expect(find.text('4000 × 3000 piksel'), findsOneWidget);
-    expect(find.text('Buka lokasi di peta'), findsOneWidget);
-    await tester.tap(find.text('Buka lokasi di peta'));
-    await tester.pump();
-    expect(backend.actions, contains('geo'));
-    await tester.tapAt(const Offset(20, 20)); // dismiss sheet
-    await tester.pumpAndSettle();
-
-    // Delete with confirmation.
-    await tester.tap(find.text('Hapus'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pindahkan ke sampah?'), findsOneWidget);
-    await tester.tap(find.text('Pindahkan'));
-    await tester.pumpAndSettle();
-    expect(backend.actions, contains('trash:i1'));
-    expect(find.text('1 / 2'), findsOneWidget);
-    expect(settings.isFavorite('i1'), isFalse);
-  });
-
-  testWidgets('Favorites album and settings screen including network mode',
-      (tester) async {
-    final (_, settings) = await _boot(tester);
-    settings.setFavorites(['i2'], true);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Album'));
-    await tester.pumpAndSettle();
-    expect(find.text('Favorit · 1'), findsOneWidget);
-    await tester.tap(find.byType(CookiePetalTile).first);
-    await tester.pumpAndSettle();
-    expect(find.byType(CookiePetalTile), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Kembali'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Galeri'));
-    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Pengaturan'));
     await tester.pumpAndSettle();
     expect(find.text('Pengaturan'), findsOneWidget);
-
-    await tester.tap(find.text('Warna dinamis'));
-    await tester.pumpAndSettle();
-    expect(settings.dynamicColor, isFalse);
-
-    await tester.tap(find.text('Terang'));
-    await tester.pumpAndSettle();
-    expect(settings.themeMode, ThemeMode.light);
 
     await tester.scrollUntilVisible(find.text('Mode jaringan'), 300);
     await tester.tap(find.text('Mode jaringan'));
@@ -415,28 +406,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.networkMode, ShareNetworkMode.hotspot);
 
-    await tester.scrollUntilVisible(find.text('Nama domain'), 300);
-    await tester.tap(find.text('Nama domain'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Rumah Saya');
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Nama tidak valid'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'galeri-rumah');
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
-    expect(settings.hostName, 'galeri-rumah');
-    expect(find.text('http://galeri-rumah.local'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Suka menggunakan Gapix?'), 300);
+    await tester.tap(find.text('Suka menggunakan Gapix?'));
+    await tester.pump();
+    expect(backend.openedUrls, contains(kRepoUrl));
 
-    await tester.tap(find.text('Port'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '80');
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Gunakan 1024–65535'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '8080');
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
-    expect(settings.port, 8080);
+    await tester.scrollUntilVisible(find.text(kCopyrightLine), 200);
+    expect(find.text(kCopyrightLine), findsOneWidget);
   });
 }

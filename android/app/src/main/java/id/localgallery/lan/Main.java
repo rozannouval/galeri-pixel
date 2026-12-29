@@ -55,8 +55,12 @@ public class Main extends FlutterActivity {
   String lastDirect = "", cachedQr = "";
   boolean active;
   String[] perms;
-  MethodChannel.Result trashResult, legacyResult;
+  MethodChannel.Result trashResult, legacyResult, moveResult;
   final ArrayDeque<Uri> legacyQueue = new ArrayDeque<>();
+  final ArrayList<Uri> pendingMoveUris = new ArrayList<>();
+  String pendingMoveDest = "";
+  final ArrayDeque<Uri> legacyMoveQueue = new ArrayDeque<>();
+  String legacyMoveDest = "";
 
   static class Approval {
     PendingIntent prompt;
@@ -108,6 +112,30 @@ public class Main extends FlutterActivity {
         legacyQueue.clear();
         legacyResult.success(false);
         legacyResult = null;
+      }
+    } else if (r == 83 && moveResult != null) {
+      MethodChannel.Result res = moveResult;
+      ArrayList<Uri> uris = new ArrayList<>(pendingMoveUris);
+      String dest = pendingMoveDest;
+      moveResult = null;
+      pendingMoveUris.clear();
+      pendingMoveDest = "";
+      if (c == RESULT_OK && !uris.isEmpty() && !dest.isEmpty()) {
+        reader.execute(
+            () -> {
+              boolean ok = applyMove(uris, dest);
+              h.post(() -> res.success(ok));
+            });
+      } else {
+        res.success(false);
+      }
+    } else if (r == 84 && moveResult != null) {
+      if (c == RESULT_OK) moveLegacy();
+      else {
+        legacyMoveQueue.clear();
+        legacyMoveDest = "";
+        moveResult.success(false);
+        moveResult = null;
       }
     }
   }
@@ -196,6 +224,12 @@ public class Main extends FlutterActivity {
         break;
       case "saveEdited":
         handleSaveEdited(call, result);
+        break;
+      case "move":
+        handleMove(call, result);
+        break;
+      case "openUrl":
+        handleOpenUrl(call, result);
         break;
       case "session":
         handleSession(result);
@@ -667,6 +701,116 @@ public class Main extends FlutterActivity {
             h.post(() -> result.error("save", msg, null));
           }
         });
+  }
+
+  private boolean applyMove(List<Uri> uris, String dest) {
+    ContentResolver cr = getContentResolver();
+    ContentValues v = new ContentValues();
+    v.put(MediaStore.MediaColumns.RELATIVE_PATH, dest);
+    boolean anyOk = false;
+    for (Uri u : uris) {
+      try {
+        if (cr.update(u, v, null, null) > 0) anyOk = true;
+      } catch (Exception ignored) {
+      }
+    }
+    return anyOk;
+  }
+
+  private void moveLegacy() {
+    ContentResolver cr = getContentResolver();
+    ContentValues v = new ContentValues();
+    v.put(MediaStore.MediaColumns.RELATIVE_PATH, legacyMoveDest);
+    while (!legacyMoveQueue.isEmpty()) {
+      Uri u = legacyMoveQueue.peek();
+      try {
+        cr.update(u, v, null, null);
+        legacyMoveQueue.poll();
+      } catch (RecoverableSecurityException e) {
+        try {
+          startIntentSenderForResult(
+              e.getUserAction().getActionIntent().getIntentSender(), 84, null, 0, 0, 0);
+          return;
+        } catch (Exception ex) {
+          break;
+        }
+      } catch (Exception e) {
+        legacyMoveQueue.poll();
+      }
+    }
+    boolean ok = legacyMoveQueue.isEmpty();
+    legacyMoveQueue.clear();
+    legacyMoveDest = "";
+    if (moveResult != null) moveResult.success(ok);
+    moveResult = null;
+  }
+
+  private void handleMove(MethodCall call, MethodChannel.Result result) {
+    List<String> ids = call.argument("ids");
+    String rawDest = call.argument("dest");
+    if (ids == null || ids.isEmpty() || rawDest == null) {
+      result.error("args", "Tujuan atau berkas tidak valid.", null);
+      return;
+    }
+    String dest = rawDest.trim();
+    if (dest.isEmpty() || dest.startsWith("/") || dest.contains("..") || dest.contains("\\")) {
+      result.error("dest", "Nama folder tidak valid.", null);
+      return;
+    }
+    if (!dest.endsWith("/")) dest += "/";
+    ArrayList<Uri> uris = new ArrayList<>();
+    for (String id : ids) {
+      Media m = files.get(id);
+      if (m != null) uris.add(m.uri);
+    }
+    if (uris.isEmpty() || uris.size() > 400) {
+      result.error("size", "Pilih 1 sampai 400 item.", null);
+      return;
+    }
+    final String finalDest = dest;
+    runOnUiThread(
+        () -> {
+          try {
+            if (Build.VERSION.SDK_INT >= 30) {
+              moveResult = result;
+              pendingMoveUris.clear();
+              pendingMoveUris.addAll(uris);
+              pendingMoveDest = finalDest;
+              startIntentSenderForResult(
+                  MediaStore.createWriteRequest(getContentResolver(), uris).getIntentSender(),
+                  83,
+                  null,
+                  0,
+                  0,
+                  0);
+            } else {
+              legacyMoveQueue.clear();
+              legacyMoveQueue.addAll(uris);
+              legacyMoveDest = finalDest;
+              moveResult = result;
+              moveLegacy();
+            }
+          } catch (Exception e) {
+            moveResult = null;
+            pendingMoveUris.clear();
+            pendingMoveDest = "";
+            result.error("move", "Gagal memindahkan berkas.", null);
+          }
+        });
+  }
+
+  private void handleOpenUrl(MethodCall call, MethodChannel.Result result) {
+    String url = call.argument("url");
+    if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+      result.error("url", "Alamat tidak valid.", null);
+      return;
+    }
+    try {
+      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+      result.success(null);
+    } catch (Exception e) {
+      result.error("open", "Tidak ada browser untuk membuka tautan.", null);
+    }
   }
 
   // ---------- Aksi: bagikan, edit, hapus, dll ----------

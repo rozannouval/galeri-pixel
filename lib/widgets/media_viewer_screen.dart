@@ -5,6 +5,7 @@ import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../state/app_settings.dart';
 import 'details_sheet.dart';
+import 'move_folder_sheet.dart';
 import 'photo_editor_screen.dart';
 import 'video_page.dart';
 
@@ -17,6 +18,7 @@ class MediaViewerScreen extends StatefulWidget {
     required this.settings,
     required this.sdkInt,
     required this.onChanged,
+    this.folders = const [],
   });
 
   final List<MediaItem> items;
@@ -24,6 +26,7 @@ class MediaViewerScreen extends StatefulWidget {
   final GalleryBackend backend;
   final AppSettings settings;
   final int sdkInt;
+  final List<FolderOption> folders;
 
   /// Called after something changed on disk (e.g. a file was deleted).
   final VoidCallback onChanged;
@@ -158,10 +161,35 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     }
   }
 
+  Future<void> _moveCurrent() async {
+    final item = _current;
+    final dest = await showMoveFolderSheet(
+      context,
+      folders: widget.folders,
+      itemCount: 1,
+      currentFolder: item.album,
+    );
+    if (dest == null || !mounted) return;
+    try {
+      final ok = await widget.backend.moveItems([item.id], dest);
+      if (!mounted) return;
+      if (ok) {
+        widget.onChanged();
+        _toast('Dipindahkan ke $dest');
+      } else {
+        _toast('Pemindahan dibatalkan.');
+      }
+    } on PlatformException catch (e) {
+      _toast(e.message ?? 'Gagal memindahkan berkas.');
+    }
+  }
+
   void _onMenu(String value) {
     switch (value) {
       case 'detail':
         showMediaDetails(context, backend: widget.backend, item: _current);
+      case 'move':
+        _moveCurrent();
       case 'open_with':
         _run('open_with');
       case 'wallpaper':
@@ -288,6 +316,14 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                             child: ListTile(
                               leading: Icon(Icons.info_outline_rounded),
                               title: Text('Detail'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'move',
+                            child: ListTile(
+                              leading: Icon(Icons.drive_file_move_outlined),
+                              title: Text('Pindahkan ke folder…'),
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),

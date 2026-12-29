@@ -145,6 +145,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   // Markup.
   final List<_MarkupStroke> _strokes = [];
   _MarkupStroke? _activeStroke;
+  int _strokeRev = 0;
+  int? _activePointer;
   bool _highlighter = false;
   Color _brushColor = _swatches[1];
   double _brushSize = 0.014;
@@ -223,6 +225,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       }
       _strokes.clear();
       _activeStroke = null;
+      _activePointer = null;
+      _strokeRev++;
       _straightenOpen = false;
     });
   }
@@ -458,32 +462,156 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                           transform: Matrix4.identity()
                             ..rotateZ(_straighten * math.pi / 180.0)
                             ..scaleByDouble(sScale, sScale, 1.0, 1.0),
-                          child: Transform(
-                            alignment: Alignment.center,
-                            transform: Matrix4.identity()
-                              ..rotateZ(_rotateTurns * math.pi / 2.0)
-                              ..scaleByDouble(_flipH ? -1.0 : 1.0, 1.0, 1.0, 1.0),
-                            child: Image(
-                              image: GapixImageProvider(
-                                backend: widget.backend,
-                                id: widget.item.id,
-                                full: true,
-                                size: 1600,
-                              ),
-                              fit: BoxFit.contain,
-                              gaplessPlayback: true,
-                              errorBuilder: (_, _, _) => Image(
+                          child: RotatedBox(
+                            quarterTurns: _rotateTurns,
+                            child: Transform(
+                              alignment: Alignment.center,
+                              transform: Matrix4.identity()
+                                ..scaleByDouble(_flipH ? -1.0 : 1.0, 1.0, 1.0, 1.0),
+                              child: Image(
                                 image: GapixImageProvider(
                                   backend: widget.backend,
                                   id: widget.item.id,
-                                  size: 400,
+                                  full: true,
+                                  size: 1600,
                                 ),
                                 fit: BoxFit.contain,
+                                gaplessPlayback: true,
+                                errorBuilder: (_, _, _) => Image(
+                                  image: GapixImageProvider(
+                                    backend: widget.backend,
+                                    id: widget.item.id,
+                                    size: 400,
+                                  ),
+                                  fit: BoxFit.contain,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       );
+
+                      Offset toNorm(Offset pos) => Offset(
+                            ((pos.dx - cropPx.left) / math.max(1.0, cropPx.width))
+                                .clamp(0.0, 1.0),
+                            ((pos.dy - cropPx.top) / math.max(1.0, cropPx.height))
+                                .clamp(0.0, 1.0),
+                          );
+
+                      final canvasStack = Stack(
+                        children: [
+                          Positioned.fromRect(
+                            rect: imgRect,
+                            child: ClipRect(child: imageLayer),
+                          ),
+                          if (vignette > 0.01)
+                            Positioned.fromRect(
+                              rect: cropPx,
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      radius: 0.72,
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.transparent,
+                                        Color.fromRGBO(
+                                          0,
+                                          0,
+                                          0,
+                                          (vignette * 0.75).clamp(0.0, 0.85),
+                                        ),
+                                      ],
+                                      stops: const [0.0, 0.45, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          // Markup layer spans the full canvas and maps points into cropPx.
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                size: Size.infinite,
+                                painter: _MarkupPainter(
+                                  strokes: _strokes,
+                                  cropRect: cropPx,
+                                  revision: _strokeRev,
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Show cropped boundary cleanly on all tabs; show L-handles on Pangkas.
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                size: Size.infinite,
+                                painter: _CropOverlayPainter(
+                                  imageRect: imgRect,
+                                  cropRect: cropPx,
+                                  showGrid: _tab == _EditorTab.pangkas &&
+                                      (_draggingCrop || _straightenOpen),
+                                  showHandles: _tab == _EditorTab.pangkas,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+
+                      if (_tab == _EditorTab.markup) {
+                        return Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: (e) {
+                            if (_activePointer != null) return;
+                            if (!cropPx.contains(e.localPosition)) return;
+                            final stroke = _MarkupStroke(
+                              color: _brushColor.toARGB32(),
+                              widthRatio: _highlighter ? _brushSize * 2.2 : _brushSize,
+                              alpha: _highlighter ? 0.42 : 1.0,
+                              points: [toNorm(e.localPosition)],
+                            );
+                            setState(() {
+                              _activePointer = e.pointer;
+                              _activeStroke = stroke;
+                              _strokes.add(stroke);
+                              _strokeRev++;
+                            });
+                          },
+                          onPointerMove: (e) {
+                            if (e.pointer != _activePointer || _activeStroke == null) {
+                              return;
+                            }
+                            final norm = toNorm(e.localPosition);
+                            final pts = _activeStroke!.points;
+                            if (pts.isNotEmpty &&
+                                (norm - pts.last).distanceSquared < 0.000004) {
+                              return;
+                            }
+                            setState(() {
+                              pts.add(norm);
+                              _strokeRev++;
+                            });
+                          },
+                          onPointerUp: (e) {
+                            if (e.pointer != _activePointer) return;
+                            setState(() {
+                              _activePointer = null;
+                              _activeStroke = null;
+                              _strokeRev++;
+                            });
+                          },
+                          onPointerCancel: (e) {
+                            if (e.pointer != _activePointer) return;
+                            setState(() {
+                              _activePointer = null;
+                              _activeStroke = null;
+                              _strokeRev++;
+                            });
+                          },
+                          child: canvasStack,
+                        );
+                      }
 
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -496,37 +624,11 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                                 _draggingCrop = true;
                               });
                             }
-                          } else if (_tab == _EditorTab.markup) {
-                            if (!cropPx.contains(d.localPosition)) return;
-                            final norm = Offset(
-                              ((d.localPosition.dx - cropPx.left) / cropPx.width)
-                                  .clamp(0.0, 1.0),
-                              ((d.localPosition.dy - cropPx.top) / cropPx.height)
-                                  .clamp(0.0, 1.0),
-                            );
-                            final stroke = _MarkupStroke(
-                              color: _brushColor.toARGB32(),
-                              widthRatio: _highlighter ? _brushSize * 2.2 : _brushSize,
-                              alpha: _highlighter ? 0.42 : 1.0,
-                              points: [norm],
-                            );
-                            setState(() {
-                              _activeStroke = stroke;
-                              _strokes.add(stroke);
-                            });
                           }
                         },
                         onPanUpdate: (d) {
                           if (_tab == _EditorTab.pangkas && _activeHandle != null) {
                             _updateCrop(d.delta, imgRect);
-                          } else if (_tab == _EditorTab.markup && _activeStroke != null) {
-                            final norm = Offset(
-                              ((d.localPosition.dx - cropPx.left) / cropPx.width)
-                                  .clamp(0.0, 1.0),
-                              ((d.localPosition.dy - cropPx.top) / cropPx.height)
-                                  .clamp(0.0, 1.0),
-                            );
-                            setState(() => _activeStroke!.points.add(norm));
                           }
                         },
                         onPanEnd: (_) {
@@ -535,63 +637,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                               _activeHandle = null;
                               _draggingCrop = false;
                             });
-                          } else if (_tab == _EditorTab.markup) {
-                            setState(() => _activeStroke = null);
                           }
                         },
-                        child: Stack(
-                          children: [
-                            Positioned.fromRect(
-                              rect: imgRect,
-                              child: ClipRect(child: imageLayer),
-                            ),
-                            if (vignette > 0.01)
-                              Positioned.fromRect(
-                                rect: cropPx,
-                                child: IgnorePointer(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: RadialGradient(
-                                        radius: 0.72,
-                                        colors: [
-                                          Colors.transparent,
-                                          Colors.transparent,
-                                          Color.fromRGBO(
-                                            0,
-                                            0,
-                                            0,
-                                            (vignette * 0.75).clamp(0.0, 0.85),
-                                          ),
-                                        ],
-                                        stops: const [0.0, 0.45, 1.0],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (_strokes.isNotEmpty)
-                              Positioned.fromRect(
-                                rect: cropPx,
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    painter: _MarkupPainter(_strokes),
-                                  ),
-                                ),
-                              ),
-                            if (_tab == _EditorTab.pangkas)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    painter: _CropOverlayPainter(
-                                      imageRect: imgRect,
-                                      cropRect: cropPx,
-                                      showGrid: _draggingCrop || _straightenOpen,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                        child: canvasStack,
                       );
                     },
                   ),
@@ -917,13 +965,21 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
           active: false,
           onTap: _strokes.isEmpty
               ? () {}
-              : () => setState(() => _strokes.removeLast()),
+              : () => setState(() {
+                    _strokes.removeLast();
+                    _strokeRev++;
+                  }),
         ));
         children.add(_ToolTile(
           label: 'Hapus',
           icon: Icons.delete_sweep_outlined,
           active: false,
-          onTap: _strokes.isEmpty ? () {} : () => setState(_strokes.clear),
+          onTap: _strokes.isEmpty
+              ? () {}
+              : () => setState(() {
+                    _strokes.clear();
+                    _strokeRev++;
+                  }),
         ));
     }
 
@@ -1099,20 +1155,27 @@ class _CropOverlayPainter extends CustomPainter {
     required this.imageRect,
     required this.cropRect,
     required this.showGrid,
+    this.showHandles = true,
   });
 
   final Rect imageRect;
   final Rect cropRect;
   final bool showGrid;
+  final bool showHandles;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Dim outside crop area.
+    // Dim outside crop area (solid black mask when not actively cropping).
     final outer = Path()
       ..addRect(Offset.zero & size)
       ..addRect(cropRect)
       ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(outer, Paint()..color = const Color(0x99000000));
+    canvas.drawPath(
+      outer,
+      Paint()..color = showHandles ? const Color(0x99000000) : const Color(0xF0000000),
+    );
+
+    if (!showHandles) return;
 
     // Thin border around crop.
     canvas.drawRect(
@@ -1161,44 +1224,72 @@ class _CropOverlayPainter extends CustomPainter {
   bool shouldRepaint(_CropOverlayPainter old) =>
       old.cropRect != cropRect ||
       old.imageRect != imageRect ||
-      old.showGrid != showGrid;
+      old.showGrid != showGrid ||
+      old.showHandles != showHandles;
 }
 
 class _MarkupPainter extends CustomPainter {
-  _MarkupPainter(this.strokes);
+  _MarkupPainter({
+    required this.strokes,
+    required this.cropRect,
+    required this.revision,
+  });
 
   final List<_MarkupStroke> strokes;
+  final Rect cropRect;
+  final int revision;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final minSide = math.min(size.width, size.height);
+    if (strokes.isEmpty || cropRect.isEmpty) return;
+    canvas.save();
+    canvas.clipRect(cropRect);
+    final minSide = math.min(cropRect.width, cropRect.height);
+
     for (final st in strokes) {
       if (st.points.isEmpty) continue;
+      final strokeW = math.max(2.5, st.widthRatio * minSide);
       final paint = Paint()
         ..color = Color(st.color).withValues(alpha: st.alpha)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = math.max(2.0, st.widthRatio * minSide);
-      final path = Path();
-      for (var i = 0; i < st.points.length; i++) {
-        final px = st.points[i].dx * size.width;
-        final py = st.points[i].dy * size.height;
-        if (i == 0) {
-          path.moveTo(px, py);
-        } else {
-          path.lineTo(px, py);
-        }
-      }
+        ..strokeWidth = strokeW;
+
       if (st.points.length == 1) {
-        final px = st.points.first.dx * size.width;
-        final py = st.points.first.dy * size.height;
-        path.lineTo(px + 0.2, py + 0.2);
+        final px = cropRect.left + st.points.first.dx * cropRect.width;
+        final py = cropRect.top + st.points.first.dy * cropRect.height;
+        canvas.drawCircle(
+          Offset(px, py),
+          strokeW / 2,
+          Paint()
+            ..color = Color(st.color).withValues(alpha: st.alpha)
+            ..style = PaintingStyle.fill,
+        );
+        continue;
       }
+
+      final path = Path();
+      Offset pt(int i) => Offset(
+            cropRect.left + st.points[i].dx * cropRect.width,
+            cropRect.top + st.points[i].dy * cropRect.height,
+          );
+      final first = pt(0);
+      path.moveTo(first.dx, first.dy);
+      for (var i = 1; i < st.points.length - 1; i++) {
+        final curr = pt(i);
+        final next = pt(i + 1);
+        final mid = Offset((curr.dx + next.dx) / 2, (curr.dy + next.dy) / 2);
+        path.quadraticBezierTo(curr.dx, curr.dy, mid.dx, mid.dy);
+      }
+      final last = pt(st.points.length - 1);
+      path.lineTo(last.dx, last.dy);
       canvas.drawPath(path, paint);
     }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_MarkupPainter old) => true;
+  bool shouldRepaint(_MarkupPainter old) =>
+      old.revision != revision || old.cropRect != cropRect;
 }
