@@ -72,6 +72,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       await widget.backend.requestPermission(kind: 'media');
       await _checkPerms();
     } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tidak dapat meminta izin. Coba lagi.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _requestingPerm = false);
     }
@@ -246,7 +251,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                 ),
                                 const SizedBox(height: 10),
                                 FilledButton.tonalIcon(
-                                  onPressed: _requestingPerm
+                                  onPressed: _requestingPerm || _perms.full
                                       ? null
                                       : _askMediaPermission,
                                   icon: Icon(
@@ -349,10 +354,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     if (_page > 0)
-                      TextButton(
-                        onPressed: _back,
-                        child: const Text('Kembali'),
-                      )
+                      TextButton(onPressed: _back, child: const Text('Kembali'))
                     else
                       const SizedBox(width: 1),
                     const SizedBox(width: 8),

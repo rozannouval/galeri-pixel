@@ -212,8 +212,12 @@ public class Main extends FlutterActivity {
         break;
       case "permission":
         String kind = call.argument("kind");
-        runOnUiThread(() -> requestKind(kind == null ? "media" : kind));
-        result.success(null);
+        if (kind == null || kind.equals("media")) {
+          requestMedia(result);
+        } else {
+          requestKind(kind);
+          result.success(null);
+        }
         break;
       case "permissionStatus":
         handlePermissionStatus(result);
@@ -1288,12 +1292,42 @@ public class Main extends FlutterActivity {
 
   // ---------- Izin ----------
 
-  void ask() {
-    getPreferences(0).edit().putBoolean("asked", true).apply();
-    ArrayList<String> req = new ArrayList<>(Arrays.asList(perms));
-    req.add(ACCESS_MEDIA_LOCATION);
-    if (Build.VERSION.SDK_INT >= 33) req.add(POST_NOTIFICATIONS);
-    requestPermissions(req.toArray(new String[0]), 2);
+  private MethodChannel.Result mediaPermissionResult;
+
+  private void requestMedia(MethodChannel.Result result) {
+    if (mediaPermissionResult != null) {
+      result.error("busy", "Permintaan izin masih berlangsung.", null);
+      return;
+    }
+    boolean asked = getPreferences(0).getBoolean("asked", false);
+    boolean canRetry = false;
+    for (String permission : perms) {
+      canRetry |= shouldShowRequestPermissionRationale(permission);
+    }
+    // A fresh install and a permanently refused permission both return false.
+    // Only fall back to Settings after a previous request, never on first launch.
+    if (full() || (asked && !allowed() && !canRetry)) {
+      openAppSettings();
+      result.success(null);
+      return;
+    }
+    mediaPermissionResult = result;
+    try {
+      requestPermissions(perms, 2);
+    } catch (RuntimeException ex) {
+      mediaPermissionResult = null;
+      result.error("permission", "Dialog izin tidak dapat dibuka.", null);
+    }
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+    super.onRequestPermissionsResult(code, permissions, grants);
+    if (code != 2) return;
+    if (grants.length > 0) getPreferences(0).edit().putBoolean("asked", true).apply();
+    MethodChannel.Result result = mediaPermissionResult;
+    mediaPermissionResult = null;
+    if (result != null) result.success(null);
   }
 
   void openAppSettings() {
@@ -1304,11 +1338,6 @@ public class Main extends FlutterActivity {
   }
 
   void requestKind(String kind) {
-    if (kind.equals("media")) {
-      if (!allowed() && !shouldShowRequestPermissionRationale(perms[0])) openAppSettings();
-      else ask();
-      return;
-    }
     String p = kind.equals("location") ? ACCESS_MEDIA_LOCATION : POST_NOTIFICATIONS;
     if (kind.equals("notifications") && Build.VERSION.SDK_INT < 33) {
       startActivity(

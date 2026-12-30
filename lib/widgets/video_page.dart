@@ -303,7 +303,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
             builder: (ctx, setModalState) {
               final scheme = Theme.of(ctx).colorScheme;
               return SafeArea(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -316,9 +316,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                       const SizedBox(height: 16),
                       Text(
                         'Kecepatan',
-                        style: Theme.of(ctx)
-                            .textTheme
-                            .labelLarge
+                        style: Theme.of(ctx).textTheme.labelLarge
                             ?.copyWith(color: scheme.primary),
                       ),
                       const SizedBox(height: 10),
@@ -328,7 +326,9 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                         children: [
                           for (final s in _speeds)
                             ChoiceChip(
-                              label: Text('${s == s.roundToDouble() ? s.toInt() : s}x'),
+                              label: Text(
+                                '${s == s.roundToDouble() ? s.toInt() : s}x',
+                              ),
                               selected: (_speed - s).abs() < 0.01,
                               onSelected: (_) {
                                 setState(() => _speed = s);
@@ -409,21 +409,25 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
               },
               child: ready
                   ? _fillScreen
-                      ? FittedBox(
-                          fit: BoxFit.cover,
-                          clipBehavior: Clip.hardEdge,
-                          child: SizedBox(
-                            width: c.value.size.width > 0 ? c.value.size.width : 16,
-                            height: c.value.size.height > 0 ? c.value.size.height : 9,
-                            child: VideoPlayer(c),
-                          ),
-                        )
-                      : Center(
-                          child: AspectRatio(
-                            aspectRatio: c.value.aspectRatio,
-                            child: VideoPlayer(c),
-                          ),
-                        )
+                        ? FittedBox(
+                            fit: BoxFit.cover,
+                            clipBehavior: Clip.hardEdge,
+                            child: SizedBox(
+                              width: c.value.size.width > 0
+                                  ? c.value.size.width
+                                  : 16,
+                              height: c.value.size.height > 0
+                                  ? c.value.size.height
+                                  : 9,
+                              child: VideoPlayer(c),
+                            ),
+                          )
+                        : Center(
+                            child: AspectRatio(
+                              aspectRatio: c.value.aspectRatio,
+                              child: VideoPlayer(c),
+                            ),
+                          )
                   : poster,
             ),
             if (widget.active && c != null && !ready && _error == null)
@@ -439,7 +443,10 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                       size: 42,
                     ),
                     const SizedBox(height: 10),
-                    Text(_error!, style: const TextStyle(color: Colors.white70)),
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
                     const SizedBox(height: 14),
                     FilledButton.tonalIcon(
                       onPressed: () =>
@@ -495,12 +502,15 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                 builder: (context, v, _) {
                   final total = v.duration.inMilliseconds;
                   final safeTotal = total > 0 ? total : 1;
-                  final posMs = (_dragMs ?? v.position.inMilliseconds.toDouble())
-                      .clamp(0.0, safeTotal.toDouble());
+                  final posMs =
+                      (_dragMs ?? v.position.inMilliseconds.toDouble()).clamp(
+                        0.0,
+                        safeTotal.toDouble(),
+                      );
                   final bufferedMs = v.buffered.isNotEmpty
                       ? v.buffered.last.end.inMilliseconds
-                          .clamp(0, safeTotal)
-                          .toDouble()
+                            .clamp(0, safeTotal)
+                            .toDouble()
                       : 0.0;
                   final ended =
                       v.isCompleted ||
@@ -536,71 +546,86 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                             child: Stack(
                               children: [
                                 // Compact expressive center controls: -10s / Play / +10s
-                                Center(
-                                  child: AnimatedScale(
-                                    scale: widget.chromeVisible ? 1.0 : 0.92,
-                                    duration: const Duration(milliseconds: 220),
-                                    curve: Curves.easeOutCubic,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton.filled(
-                                          tooltip: 'Mundur 10 detik',
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: Colors.black38,
-                                            foregroundColor: Colors.white,
-                                            fixedSize: const Size(44, 44),
-                                          ),
-                                          onPressed: () => _seekBy(-10),
-                                          icon: const Icon(Icons.replay_10_rounded),
-                                        ),
-                                        const SizedBox(width: 18),
-                                        IconButton.filled(
-                                          tooltip: v.isPlaying ? 'Jeda' : 'Putar',
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: Colors.black54,
-                                            foregroundColor: Colors.white,
-                                            fixedSize: const Size(62, 62),
-                                          ),
-                                          onPressed: _togglePlay,
-                                          icon: AnimatedSwitcher(
-                                            duration:
-                                                const Duration(milliseconds: 160),
-                                            child: Icon(
-                                              v.isPlaying
-                                                  ? Icons.pause_rounded
-                                                  : (ended
-                                                      ? Icons.replay_rounded
-                                                      : Icons.play_arrow_rounded),
-                                              key: ValueKey(
-                                                v.isPlaying
-                                                    ? 'pause'
-                                                    : (ended ? 'replay' : 'play'),
-                                              ),
-                                              size: 34,
+                                Positioned.fill(
+                                  top: MediaQuery.paddingOf(context).top + 52,
+                                  bottom: widget.controlsBottom + 92,
+                                  child: Center(
+                                    child: AnimatedScale(
+                                      scale: widget.chromeVisible ? 1.0 : 0.92,
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton.filled(
+                                            tooltip: 'Mundur 10 detik',
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: Colors.black38,
+                                              foregroundColor: Colors.white,
+                                              fixedSize: const Size(44, 44),
+                                            ),
+                                            onPressed: () => _seekBy(-10),
+                                            icon: const Icon(
+                                              Icons.replay_10_rounded,
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 18),
-                                        IconButton.filled(
-                                          tooltip: 'Maju 10 detik',
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: Colors.black38,
-                                            foregroundColor: Colors.white,
-                                            fixedSize: const Size(44, 44),
+                                          const SizedBox(width: 18),
+                                          IconButton.filled(
+                                            tooltip: v.isPlaying
+                                                ? 'Jeda'
+                                                : 'Putar',
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: Colors.black54,
+                                              foregroundColor: Colors.white,
+                                              fixedSize: const Size(62, 62),
+                                            ),
+                                            onPressed: _togglePlay,
+                                            icon: AnimatedSwitcher(
+                                              duration: const Duration(
+                                                milliseconds: 160,
+                                              ),
+                                              child: Icon(
+                                                v.isPlaying
+                                                    ? Icons.pause_rounded
+                                                    : (ended
+                                                          ? Icons.replay_rounded
+                                                          : Icons
+                                                                .play_arrow_rounded),
+                                                key: ValueKey(
+                                                  v.isPlaying
+                                                      ? 'pause'
+                                                      : (ended
+                                                            ? 'replay'
+                                                            : 'play'),
+                                                ),
+                                                size: 34,
+                                              ),
+                                            ),
                                           ),
-                                          onPressed: () => _seekBy(10),
-                                          icon:
-                                              const Icon(Icons.forward_10_rounded),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 18),
+                                          IconButton.filled(
+                                            tooltip: 'Maju 10 detik',
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: Colors.black38,
+                                              foregroundColor: Colors.white,
+                                              fixedSize: const Size(44, 44),
+                                            ),
+                                            onPressed: () => _seekBy(10),
+                                            icon: const Icon(
+                                              Icons.forward_10_rounded,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                                 // Floating scrub preview pill while dragging
-                                if (_scrubbing)
+                                if (_scrubbing && constraints.maxHeight > 450)
                                   Positioned(
-                                    bottom: widget.controlsBottom + 60,
+                                    bottom: widget.controlsBottom + 102,
                                     left: 0,
                                     right: 0,
                                     child: Center(
@@ -611,7 +636,9 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                         ),
                                         decoration: BoxDecoration(
                                           color: Colors.black87,
-                                          borderRadius: BorderRadius.circular(18),
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
                                         ),
                                         child: Text(
                                           '${_clock(Duration(milliseconds: posMs.round()))} / ${_clock(v.duration)}',
@@ -627,148 +654,78 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                       ),
                                     ),
                                   ),
-                                // Sleek single-row bottom bar over subtle gradient
                                 Positioned(
                                   left: 0,
                                   right: 0,
-                                  bottom: 0,
-                                  child: Container(
-                                    padding: EdgeInsets.fromLTRB(
-                                      12,
-                                      28,
-                                      6,
-                                      widget.controlsBottom,
-                                    ),
-                                    decoration: const BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.transparent,
-                                          Color(0xC0000000),
-                                        ],
+                                  bottom: widget.controlsBottom,
+                                  child: SafeArea(
+                                    top: false,
+                                    bottom: false,
+                                    child: PlaybackTimeline(
+                                      position: Duration(
+                                        milliseconds: posMs.round(),
                                       ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        SizedBox(
-                                          width: 38,
-                                          child: Text(
-                                            _clock(
-                                              Duration(milliseconds: posMs.round()),
-                                            ),
-                                            textAlign: TextAlign.right,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11.5,
-                                              fontFeatures: [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: Stack(
-                                            alignment: Alignment.center,
-                                            children: [
-                                              // Buffered progress underlay
-                                              Padding(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 14,
-                                                ),
-                                                child: ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                  child: LinearProgressIndicator(
-                                                    minHeight: 3,
-                                                    value: (bufferedMs / safeTotal)
-                                                        .clamp(0.0, 1.0),
-                                                    backgroundColor:
-                                                        Colors.white24,
-                                                    valueColor:
-                                                        const AlwaysStoppedAnimation(
-                                                      Colors.white38,
-                                                    ),
-                                                  ),
-                                                ),
+                                      duration: v.duration,
+                                      slider: SliderTheme(
+                                        data: SliderTheme.of(context).copyWith(
+                                          activeTrackColor: scheme.tertiary,
+                                          thumbColor: scheme.tertiary,
+                                          inactiveTrackColor: Colors.white24,
+                                          overlayShape:
+                                              const RoundSliderOverlayShape(
+                                                overlayRadius: 14,
                                               ),
-                                              SliderTheme(
-                                                data: SliderTheme.of(context)
-                                                    .copyWith(
-                                                  activeTrackColor: scheme.tertiary,
-                                                  thumbColor: scheme.tertiary,
-                                                  inactiveTrackColor:
-                                                      Colors.transparent,
-                                                  overlayShape:
-                                                      const RoundSliderOverlayShape(
-                                                    overlayRadius: 14,
-                                                  ),
-                                                  thumbShape:
-                                                      const RoundSliderThumbShape(
-                                                    enabledThumbRadius: 6,
-                                                  ),
-                                                  trackHeight: 3,
-                                                ),
-                                                child: Slider(
-                                                  min: 0,
-                                                  max: safeTotal.toDouble(),
-                                                  value: posMs,
-                                                  onChangeStart: (x) {
-                                                    _hideTimer?.cancel();
-                                                    setState(() {
-                                                      _scrubbing = true;
-                                                      _dragMs = x;
-                                                    });
-                                                  },
-                                                  onChanged: (x) {
-                                                    setState(() => _dragMs = x);
-                                                    final now = DateTime.now()
-                                                        .millisecondsSinceEpoch;
-                                                    if (now - _lastSeekSentMs >=
-                                                        120) {
-                                                      _lastSeekSentMs = now;
-                                                      c.seekTo(
-                                                        Duration(
-                                                          milliseconds: x.round(),
-                                                        ),
-                                                      );
-                                                    }
-                                                  },
-                                                  onChangeEnd: (x) {
-                                                    c.seekTo(
-                                                      Duration(
-                                                        milliseconds: x.round(),
-                                                      ),
-                                                    );
-                                                    setState(() {
-                                                      _scrubbing = false;
-                                                      _dragMs = null;
-                                                    });
-                                                    _scheduleHide();
-                                                  },
-                                                ),
+                                          thumbShape:
+                                              const RoundSliderThumbShape(
+                                                enabledThumbRadius: 6,
                                               ),
-                                            ],
-                                          ),
+                                          trackHeight: 3,
                                         ),
-                                        SizedBox(
-                                          width: 38,
-                                          child: Text(
-                                            _clock(v.duration),
-                                            style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 11.5,
-                                              fontFeatures: [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
+                                        child: Slider(
+                                          min: 0,
+                                          secondaryTrackValue: bufferedMs,
+                                          secondaryActiveColor: Colors.white38,
+                                          max: safeTotal.toDouble(),
+                                          value: posMs,
+                                          onChangeStart: (x) {
+                                            _hideTimer?.cancel();
+                                            setState(() {
+                                              _scrubbing = true;
+                                              _dragMs = x;
+                                            });
+                                          },
+                                          onChanged: (x) {
+                                            setState(() => _dragMs = x);
+                                            final now = DateTime.now()
+                                                .millisecondsSinceEpoch;
+                                            if (now - _lastSeekSentMs >= 120) {
+                                              _lastSeekSentMs = now;
+                                              c.seekTo(
+                                                Duration(
+                                                  milliseconds: x.round(),
+                                                ),
+                                              );
+                                            }
+                                          },
+                                          onChangeEnd: (x) {
+                                            c.seekTo(
+                                              Duration(milliseconds: x.round()),
+                                            );
+                                            setState(() {
+                                              _scrubbing = false;
+                                              _dragMs = null;
+                                            });
+                                            _scheduleHide();
+                                          },
                                         ),
+                                      ),
+
+                                      actions: [
                                         IconButton(
                                           tooltip: 'Tangkap frame penuh',
                                           color: Colors.white,
                                           iconSize: 20,
-                                          visualDensity: VisualDensity.compact,
+
                                           onPressed: _capturing
                                               ? null
                                               : _captureFrame,
@@ -787,10 +744,12 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                                 ),
                                         ),
                                         IconButton(
-                                          tooltip: _muted ? 'Suarakan' : 'Bisukan',
+                                          tooltip: _muted
+                                              ? 'Suarakan'
+                                              : 'Bisukan',
                                           color: Colors.white,
                                           iconSize: 20,
-                                          visualDensity: VisualDensity.compact,
+
                                           onPressed: () {
                                             setState(() => _muted = !_muted);
                                             c.setVolume(_muted ? 0 : 1);
@@ -802,9 +761,14 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                                 : Icons.volume_up_rounded,
                                           ),
                                         ),
-                                        InkWell(
-                                          borderRadius: BorderRadius.circular(14),
-                                          onTap: () => _openPlaybackOptions(c),
+                                        TextButton(
+                                          style: TextButton.styleFrom(
+                                            minimumSize: const Size(46, 46),
+                                            padding: EdgeInsets.zero,
+                                          ),
+
+                                          onPressed: () =>
+                                              _openPlaybackOptions(c),
                                           child: Padding(
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 6,
@@ -821,12 +785,16 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                           ),
                                         ),
                                         IconButton(
-                                          tooltip: _fillScreen ? 'Pas layar' : 'Isi layar',
+                                          tooltip: _fillScreen
+                                              ? 'Pas layar'
+                                              : 'Isi layar',
                                           color: Colors.white,
                                           iconSize: 20,
-                                          visualDensity: VisualDensity.compact,
+
                                           onPressed: () {
-                                            setState(() => _fillScreen = !_fillScreen);
+                                            setState(
+                                              () => _fillScreen = !_fillScreen,
+                                            );
                                             _scheduleHide();
                                           },
                                           icon: Icon(
@@ -839,7 +807,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                           tooltip: 'Layar penuh',
                                           color: Colors.white,
                                           iconSize: 22,
-                                          visualDensity: VisualDensity.compact,
+
                                           onPressed: () {
                                             _setLandscape(!_landscape);
                                             _scheduleHide();
@@ -866,6 +834,77 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
           ],
         );
       },
+    );
+  }
+}
+
+/// Keep the track independent of timestamps, font scaling and action count.
+class PlaybackTimeline extends StatelessWidget {
+  const PlaybackTimeline({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.slider,
+    required this.actions,
+  });
+  final Duration position, duration;
+  final Widget slider;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Colors.black54, Colors.black87],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: 44, width: double.infinity, child: slider),
+            Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${_clock(position)}  /  ${_clock(duration)}',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      visualDensity: MediaQuery.sizeOf(context).width < 370
+                          ? VisualDensity.compact
+                          : VisualDensity.standard,
+                    ),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

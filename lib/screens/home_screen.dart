@@ -1,3 +1,4 @@
+import '../widgets/privacy_blur.dart';
 import '../widgets/glass.dart';
 import '../widgets/collage_screen.dart';
 
@@ -95,6 +96,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _searching = false;
   String _query = '';
   final Set<String> _picked = {};
+  Set<String> _photoIds = {};
   bool _chromeVisible = true;
   double _lastScrollOffset = 0;
 
@@ -189,6 +191,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted || seq != _loadVersion) return;
       setState(() {
         _all = snap.items;
+        _photoIds = {
+          for (final item in _all)
+            if (!item.isVideo) item.id,
+        };
         _allowed = snap.allowed;
         _full = snap.full;
         _sdkInt = snap.sdkInt;
@@ -535,6 +541,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _performAction(String op, List<String> ids) async {
     try {
+      if (op == 'send' && ids.any(s.isBlurred)) {
+        if (!await confirmOriginalPreview(context) || !mounted) return;
+      }
       await widget.backend.action(op, ids);
       if (op != 'video' && mounted) setState(() => _picked.clear());
     } on PlatformException catch (e) {
@@ -911,6 +920,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         tileWidth: s.gridSize.tileWidth,
                                         picked: _picked,
                                         favorites: s.favorites,
+                                        isBlurred: s.isBlurred,
                                         showDuration: s.showDuration,
                                         emptyMessage: _emptyMessageFor(tab),
                                         labelForRow: _labelForRow,
@@ -1048,56 +1058,80 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildSelectionBar(ColorScheme scheme) {
     final allFav = _picked.isNotEmpty && _picked.every(s.isFavorite);
     final trash = _sdkInt >= 30;
+    final photos = _picked.where(_photoIds.contains).toList();
+    final restore = photos.isNotEmpty && photos.every(s.isBlurred);
+    final compact =
+        MediaQuery.sizeOf(context).width < 390 ||
+        MediaQuery.textScalerOf(context).scale(14) > 16;
     return Material(
       elevation: 8,
-      shadowColor: Colors.black.withValues(alpha: 0.35),
       color: scheme.surfaceContainerHighest,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: scheme.outlineVariant.withValues(alpha: 0.5),
-          width: 0.8,
-        ),
-      ),
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.errorContainer,
-                foregroundColor: scheme.onErrorContainer,
-              ),
-              onPressed: _deletePicked,
-              icon: const Icon(Icons.delete_outline_rounded),
-              label: Text(trash ? 'Sampah' : 'Hapus'),
-            ),
-            const SizedBox(width: 6),
-            IconButton.filledTonal(
+            IconButton(
               tooltip: 'Bagikan',
               onPressed: () => _performAction('send', _picked.toList()),
               icon: const Icon(Icons.share_outlined),
             ),
-            const SizedBox(width: 2),
-            IconButton.filledTonal(
+            IconButton(
               tooltip: 'Pindahkan ke folder',
               onPressed: _movePicked,
               icon: const Icon(Icons.drive_file_move_outlined),
             ),
-            const SizedBox(width: 2),
-            IconButton.filledTonal(
+            IconButton(
               tooltip: allFav ? 'Hapus dari favorit' : 'Favoritkan',
               onPressed: _favoritePicked,
               icon: Icon(
                 allFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               ),
             ),
-            const SizedBox(width: 2),
-            IconButton.filledTonal(
+            IconButton(
               tooltip: 'Kunci di Brankas',
               onPressed: _lockPicked,
               icon: const Icon(Icons.lock_outline_rounded),
             ),
+            if (photos.isNotEmpty)
+              IconButton(
+                tooltip: restore ? 'Hilangkan buram' : 'Buramkan gambar',
+                icon: Icon(
+                  restore ? Icons.blur_off_rounded : Icons.blur_on_rounded,
+                ),
+                onPressed: () {
+                  s.setBlurred(photos, !restore);
+                  _clearSelection();
+                  _showMessage(
+                    restore
+                        ? 'Buram dihilangkan.'
+                        : '${photos.length} foto diburamkan di Gapix. Berkas asli dan Share Live tetap jelas.',
+                  );
+                },
+              ),
+            if (compact)
+              IconButton.filled(
+                tooltip: trash ? 'Sampah' : 'Hapus',
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.errorContainer,
+                  foregroundColor: scheme.onErrorContainer,
+                ),
+                onPressed: _deletePicked,
+                icon: const Icon(Icons.delete_outline_rounded),
+              )
+            else
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.errorContainer,
+                  foregroundColor: scheme.onErrorContainer,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                onPressed: _deletePicked,
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: Text(trash ? 'Sampah' : 'Hapus'),
+              ),
           ],
         ),
       ),
@@ -1137,6 +1171,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   final photos = visible
                       .where((m) => _picked.contains(m.id))
                       .toList();
+                  if (photos.any((photo) => s.isBlurred(photo.id))) {
+                    _showMessage('Hilangkan buram sebelum membuat kolase.');
+                    return;
+                  }
                   final saved = await Navigator.push<bool>(
                     context,
                     MaterialPageRoute(

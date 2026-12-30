@@ -49,6 +49,7 @@ class GalleryList extends StatefulWidget {
     required this.tileWidth,
     required this.picked,
     required this.favorites,
+    required this.isBlurred,
     required this.showDuration,
     required this.emptyMessage,
     required this.labelForRow,
@@ -71,6 +72,7 @@ class GalleryList extends StatefulWidget {
   final double tileWidth;
   final Set<String> picked;
   final Set<String> favorites;
+  final bool Function(String) isBlurred;
   final bool showDuration;
   final String emptyMessage;
   final String Function(GalleryRow row, int index, int total) labelForRow;
@@ -248,7 +250,8 @@ class _GalleryListState extends State<GalleryList> {
           );
         }
 
-        final hasBanner = widget.topBanner != null && widget.topBannerExtent > 0;
+        final hasBanner =
+            widget.topBanner != null && widget.topBannerExtent > 0;
         double extentOf(GalleryRow r) => switch (r.kind) {
           GalleryRowKind.header => GalleryList.headerExtent,
           GalleryRowKind.media => side + gap,
@@ -337,6 +340,9 @@ class _GalleryListState extends State<GalleryList> {
                         child: c < row.indices.length
                             ? _AlbumCard(
                                 group: widget.albums[row.indices[c]],
+                                blurred: widget.isBlurred(
+                                  widget.albums[row.indices[c]].cover.id,
+                                ),
                                 backend: widget.backend,
                                 side: side,
                                 onTap: widget.onOpenAlbum,
@@ -392,8 +398,9 @@ class _GalleryListState extends State<GalleryList> {
                       HapticFeedback.mediumImpact();
                       _dragAnchor = idx;
                       _dragBasePicked = Set.of(widget.picked);
-                      _dragSelectMode =
-                          !widget.picked.contains(widget.items[idx].id);
+                      _dragSelectMode = !widget.picked.contains(
+                        widget.items[idx].id,
+                      );
                       _applyDragAt(d.localPosition);
                     },
                     onLongPressMoveUpdate: (d) {
@@ -427,6 +434,7 @@ class _GalleryListState extends State<GalleryList> {
         item: item,
         backend: widget.backend,
         marked: widget.picked.contains(item.id),
+        blurred: widget.isBlurred(item.id),
         selectionActive: widget.picked.isNotEmpty,
         favorite: widget.favorites.contains(item.id),
         showDuration: widget.showDuration,
@@ -442,12 +450,14 @@ class _GalleryListState extends State<GalleryList> {
 class _AlbumCard extends StatelessWidget {
   const _AlbumCard({
     required this.group,
+    required this.blurred,
     required this.backend,
     required this.side,
     required this.onTap,
   });
 
   final AlbumGroup group;
+  final bool blurred;
   final GalleryBackend backend;
   final double side;
   final void Function(String path) onTap;
@@ -462,6 +472,7 @@ class _AlbumCard extends StatelessWidget {
           height: side,
           child: CookiePetalTile(
             item: group.cover,
+            blurred: blurred,
             backend: backend,
             marked: false,
             selectionActive: false,

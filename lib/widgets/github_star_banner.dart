@@ -176,16 +176,19 @@ class GitHubStarBanner extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      GitHubMark(
-                        size: 18,
-                        color: scheme.onTertiaryContainer,
-                      ),
+                      GitHubMark(size: 18, color: scheme.onTertiaryContainer),
                       const SizedBox(width: 8),
                       const Icon(Icons.star_rounded, size: 19),
                       const SizedBox(width: 6),
-                      const Text(
-                        'Beri Star di GitHub',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      const Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Beri Star di GitHub',
+                            maxLines: 1,
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
                       ),
                     ],
                   ),

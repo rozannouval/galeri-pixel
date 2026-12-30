@@ -13,6 +13,7 @@ import 'package:gapix/services/update_checker.dart';
 import 'package:gapix/state/app_settings.dart';
 import 'package:gapix/utils/color_matrix.dart';
 import 'package:gapix/widgets/cookie_petal_tile.dart';
+import 'package:gapix/widgets/video_page.dart';
 import 'package:gapix/widgets/floating_nav_bar.dart';
 import 'package:gapix/widgets/media_viewer_screen.dart';
 import 'package:gapix/widgets/photo_editor_screen.dart';
@@ -330,13 +331,10 @@ void main() {
     });
 
     test('EditorCaption alignment cycling & social font presets', () {
-      expect(kSocialFonts.map((f) => f.name), containsAll([
-        'Klasik',
-        'Elegan',
-        'Kasual',
-        'Tebal',
-        'Vintage',
-      ]));
+      expect(
+        kSocialFonts.map((f) => f.name),
+        containsAll(['Klasik', 'Elegan', 'Kasual', 'Tebal', 'Vintage']),
+      );
       expect(nextCaptionAlign(TextAlign.left), TextAlign.center);
       expect(nextCaptionAlign(TextAlign.center), TextAlign.right);
       expect(nextCaptionAlign(TextAlign.right), TextAlign.justify);
@@ -345,52 +343,53 @@ void main() {
     });
   });
 
-  testWidgets('First-time onboarding enforces Slide 2 media permission then finishes', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'First-time onboarding enforces Slide 2 media permission then finishes',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-    SharedPreferences.setMockInitialValues({
-      'onboardingDone': false,
-      'lastSeenVersion': '',
-    });
-    final settings = await AppSettings.load();
-    final backend = FakeGalleryBackend(_sampleItems())
-      ..permAllowed = false
-      ..permFull = false;
-    await tester.pumpWidget(
-      GapixApp(backend: backend, settings: settings, checkUpdates: false),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+      SharedPreferences.setMockInitialValues({
+        'onboardingDone': false,
+        'lastSeenVersion': '',
+      });
+      final settings = await AppSettings.load();
+      final backend = FakeGalleryBackend(_sampleItems())
+        ..permAllowed = false
+        ..permFull = false;
+      await tester.pumpWidget(
+        GapixApp(backend: backend, settings: settings, checkUpdates: false),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Selamat Datang di Gapix'), findsOneWidget);
-    // Slide 1 -> Slide 2 triggers permission automatically and requires grant before advancing.
-    await tester.tap(find.text('Lanjut'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Kelola Foto & Video dengan Mudah'), findsOneWidget);
-    expect(backend.actions, contains('perm:media'));
-    // Let the async permissionStatus refresh settle and unlock "Lanjut".
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Lanjut'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Berbagi Cepat tanpa Kabel'), findsOneWidget);
-    await tester.tap(find.text('Lanjut'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Selamat Menikmati Gapix!'), findsOneWidget);
-    await tester.tap(find.text('Beri Star di GitHub'));
-    await tester.pump();
-    expect(backend.openedUrls, contains(kRepoUrl));
-    await tester.tap(find.text('Mulai Jelajahi'));
-    await tester.pumpAndSettle();
-    expect(settings.onboardingDone, isTrue);
-    expect(find.byType(FloatingNavBar), findsOneWidget);
-  });
+      expect(find.text('Selamat Datang di Gapix'), findsOneWidget);
+      // Slide 1 -> Slide 2 triggers permission automatically and requires grant before advancing.
+      await tester.tap(find.text('Lanjut'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Kelola Foto & Video dengan Mudah'), findsOneWidget);
+      expect(backend.actions, contains('perm:media'));
+      // Let the async permissionStatus refresh settle and unlock "Lanjut".
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Lanjut'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Berbagi Cepat tanpa Kabel'), findsOneWidget);
+      await tester.tap(find.text('Lanjut'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Selamat Menikmati Gapix!'), findsOneWidget);
+      await tester.tap(find.text('Beri Star di GitHub'));
+      await tester.pump();
+      expect(backend.openedUrls, contains(kRepoUrl));
+      await tester.tap(find.text('Mulai Jelajahi'));
+      await tester.pumpAndSettle();
+      expect(settings.onboardingDone, isTrue);
+      expect(find.byType(FloatingNavBar), findsOneWidget);
+    },
+  );
 
   testWidgets('What\'s New sheet shows once after update and not on relaunch', (
     tester,
@@ -644,6 +643,93 @@ void main() {
     },
   );
 
+  testWidgets('Multi-select blur persists and can be reversed from viewer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final (_, settings) = await _boot(tester);
+    final tiles = find.byType(CookiePetalTile);
+    await tester.longPress(tiles.first);
+    await tester.pumpAndSettle();
+    await tester.tap(tiles.at(1));
+    await tester.pumpAndSettle();
+    final blur = find.byTooltip('Buramkan gambar');
+    expect(
+      tester.getCenter(find.text('Sampah')).dx,
+      greaterThan(tester.getCenter(blur).dx),
+    );
+    await tester.tap(blur);
+    await tester.pumpAndSettle();
+    final saved = await AppSettings.load();
+    expect(saved.isBlurred('i1'), isTrue);
+    expect(saved.isBlurred('i2'), isTrue);
+    expect(saved.isBlurred('v3'), isFalse);
+    expect(tester.widget<CookiePetalTile>(tiles.first).blurred, isTrue);
+    await tester.tap(tiles.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bagikan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tampilkan foto asli?'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Perjelas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buramkan'), findsOneWidget);
+    expect(settings.isBlurred('i1'), isFalse);
+    expect(settings.isBlurred('i2'), isTrue);
+    await tester.tap(find.byTooltip('Tutup'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CookiePetalTile>(tiles.first).blurred, isFalse);
+    tester.view.physicalSize = const Size(320, 720);
+    await tester.pumpAndSettle();
+    await tester.longPress(tiles.at(1));
+    await tester.pumpAndSettle();
+    final unblur = find.byTooltip('Hilangkan buram');
+    expect(
+      tester.getCenter(find.byTooltip('Sampah')).dx,
+      greaterThan(tester.getCenter(unblur).dx),
+    );
+    await tester.tap(unblur);
+    await tester.pumpAndSettle();
+    expect((await AppSettings.load()).isBlurred('i2'), isFalse);
+  });
+
+  testWidgets('Playback slider keeps the full row on small phones', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlaybackTimeline(
+            position: const Duration(hours: 1),
+            duration: const Duration(hours: 2),
+            slider: Slider(value: .5, onChanged: (_) {}),
+            actions: List.generate(
+              5,
+              (_) => IconButton(
+                onPressed: () {},
+                icon: const Icon(Icons.volume_up),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSize(find.byType(Slider)).width,
+      greaterThanOrEqualTo(300),
+    );
+    expect(
+      tester.getBottomLeft(find.byType(Slider)).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(IconButton).first).dy),
+    );
+  });
+
   testWidgets(
     'Settings hub: Share Live, Keamanan, Legal, Bagikan Aplikasi & GitHub Star',
     (tester) async {
@@ -652,7 +738,7 @@ void main() {
       await tester.tap(find.byTooltip('Pengaturan'));
       await tester.pumpAndSettle();
       expect(find.text('Pengaturan'), findsOneWidget);
-      expect(find.text('Keamanan & Brankas'), findsOneWidget);
+      expect(find.text('Keamanan'), findsOneWidget);
 
       // Navigate into Share Live sub-page.
       await tester.tap(find.text('Share Live'));
@@ -665,12 +751,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Navigate into Tentang & Bantuan sub-page.
-      await tester.scrollUntilVisible(find.text('Tentang & Bantuan'), 200);
+      expect(find.text('Tentang & Bantuan'), findsNothing);
+      await tester.ensureVisible(find.text('Bagikan aplikasi'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tentang & Bantuan'));
-      await tester.pumpAndSettle();
-
       await tester.tap(find.text('Bagikan aplikasi'));
       await tester.pump();
       expect(backend.sharedAppText, contains(kRepoUrl));

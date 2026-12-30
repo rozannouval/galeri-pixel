@@ -2,12 +2,22 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal atau Hotspot HP.** Lihat foto, putar video, edit gambar, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.8.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 3.9.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi atau Hotspot HP yang tepercaya. Share Live memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang baru
+## Yang baru di 3.9.0
+
+- Tekan lama satu foto dan pilih foto lainnya, lalu ketuk **Buramkan gambar**. Ketuk **Perjelas** saat melihat foto untuk membatalkannya. Pilihan tersimpan saat Gapix ditutup.
+- **Sampah** kini berada di ujung kanan bilah seleksi. Pada Android 10, tombol ini tetap bertuliskan **Hapus**.
+- Slider video memakai satu baris penuh. Waktu putar dan tombol tambahan berada di bawahnya.
+- Pengaturan menampilkan judul singkat dan ikon tanpa latar. Bagikan aplikasi, tautan GitHub, dan Kebijakan Privasi dapat dibuka langsung.
+- Saat pemasangan baru, slide izin foto dan video meminta akses lewat dialog Android.
+
+**Saat merekam layar**, aktifkan buram sebelum mulai merekam. Efek ini hanya menyamarkan pratinjau di Gapix. Berkas asli, hasil berbagi, dan tampilan Share Live tetap jelas. Untuk membagikan gambar yang sudah diburamkan, gunakan alat Buramkan di editor foto lalu bagikan salinan hasil edit.
+
+## Sebelumnya di 3.8.0
 
 - **Dashboard Web Share Live** — Perbaikan z-index dropdown tema agar selalu dapat diklik, aksi **Ubah nama / Salin / Pindah / Hapus** langsung di tampilan satu gambar, dan desain ulang kartu **Folder** pada sidebar dengan scrollbar halus serta badge jumlah.
 - **Pengaturan Ringkas, Brankas & Legal** — Halaman Pengaturan disusun menjadi 6 kategori (*Tampilan*, *Galeri & Media*, *Keamanan & Brankas*, *Share Live*, *Izin & Penyimpanan*, *Tentang & Bantuan*), dilengkapi **Kebijakan Privasi**, **Syarat & Ketentuan**, **Bagikan Aplikasi**, serta **Brankas Terkunci** dengan autentikasi biometrik / kunci perangkat.
@@ -50,7 +60,7 @@ Video disimpan sebagai salinan MP4 (H.264, sisi panjang maksimal 1920 piksel, au
 Bandingkan SHA-256 berkas yang diunduh dengan nilai yang tercantum di GitHub Releases.
 
 ```powershell
-Get-FileHash .\Gapix-3.8.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-3.9.0.apk -Algorithm SHA256
 ```
 
 ## Status pengujian

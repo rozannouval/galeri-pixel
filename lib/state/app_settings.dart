@@ -85,6 +85,7 @@ class AppSettings extends ChangeNotifier {
     onboardingDone = _prefs.getBool('onboardingDone') ?? false;
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
     lockedIds = (_prefs.getStringList('lockedIds') ?? const []).toSet();
+    _blurred = (_prefs.getStringList('blurredPhotos') ?? const []).toSet();
   }
 
   static const String defaultHost = 'gapix';
@@ -280,6 +281,20 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  late Set<String> _blurred;
+  bool isBlurred(String id) => _blurred.contains(id);
+
+  // Store only MediaStore identifiers. The original file is never rewritten.
+  void setBlurred(Iterable<String> ids, bool enabled) {
+    if (enabled) {
+      _blurred.addAll(ids);
+    } else {
+      _blurred.removeAll(ids);
+    }
+    _prefs.setStringList('blurredPhotos', _blurred.toList());
+    notifyListeners();
+  }
+
   bool isFavorite(String id) => favorites.contains(id);
 
   bool isLocked(String id) => lockedIds.contains(id);
@@ -323,6 +338,7 @@ class AppSettings extends ChangeNotifier {
     if (keepOnboarding) await _prefs.setBool('onboardingDone', true);
     await _prefs.setStringList('favorites', keepFavs);
     await _prefs.setStringList('lockedIds', keepLocked);
+    await _prefs.setStringList('blurredPhotos', _blurred.toList());
     if (keepSeen.isNotEmpty) {
       await _prefs.setString('lastSeenVersion', keepSeen);
     }

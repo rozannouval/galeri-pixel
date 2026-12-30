@@ -8,6 +8,7 @@ coverage/
 
 # Android / Gradle / Signing secrets
 .gradle/
+android/.kotlin/
 **/build/
 local.properties
 android/local.properties

@@ -10,11 +10,7 @@ import '../widgets/media_viewer_screen.dart';
 /// Protected vault displaying media hidden from the main gallery and Share Live.
 /// Caller must verify biometric / device credential before opening this screen.
 class VaultScreen extends StatefulWidget {
-  const VaultScreen({
-    super.key,
-    required this.backend,
-    required this.settings,
-  });
+  const VaultScreen({super.key, required this.backend, required this.settings});
 
   final GalleryBackend backend;
   final AppSettings settings;
@@ -99,9 +95,7 @@ class _VaultScreenState extends State<VaultScreen> {
       appBar: AppBar(
         backgroundColor: GlassMode.of(context) ? Colors.transparent : null,
         title: Text(
-          _picked.isNotEmpty
-              ? '${_picked.length} dipilih'
-              : 'Brankas Terkunci',
+          _picked.isNotEmpty ? '${_picked.length} dipilih' : 'Brankas Terkunci',
         ),
         actions: [
           if (_picked.isNotEmpty)
@@ -172,6 +166,7 @@ class _VaultScreenState extends State<VaultScreen> {
                     item: item,
                     backend: widget.backend,
                     marked: marked,
+                    blurred: widget.settings.isBlurred(item.id),
                     selectionActive: _picked.isNotEmpty,
                     favorite: widget.settings.isFavorite(item.id),
                     showDuration: widget.settings.showDuration,

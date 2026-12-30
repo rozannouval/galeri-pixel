@@ -1,3 +1,5 @@
+import 'privacy_blur.dart';
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -57,9 +59,12 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     _items = List.of(widget.items);
     _index = widget.initialIndex.clamp(0, _items.length - 1);
     _pages = PageController(initialPage: _index);
-    widget.backend.canCopyImage().then((v) {
-      if (mounted) setState(() => _canCopyImage = v);
-    }).catchError((_) {});
+    widget.backend
+        .canCopyImage()
+        .then((v) {
+          if (mounted) setState(() => _canCopyImage = v);
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -86,13 +91,33 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 
   Future<void> _run(String op) async {
     try {
-      await widget.backend.action(op, [_current.id]);
+      final id = _current.id;
+      if (widget.settings.isBlurred(id) &&
+          !await confirmOriginalPreview(context)) {
+        return;
+      }
+      if (!mounted) return;
+      await widget.backend.action(op, [id]);
     } on PlatformException catch (e) {
       _toast(e.message ?? 'Aksi gagal.');
     }
   }
 
+  void _toggleBlur() {
+    final id = _current.id;
+    final enable = !widget.settings.isBlurred(id);
+    widget.settings.setBlurred([id], enable);
+    setState(() => _zoomed = false);
+    if (enable) {
+      _toast('Buram hanya di Gapix. Berkas asli dan Share Live tetap jelas.');
+    }
+  }
+
   Future<void> _edit() async {
+    if (widget.settings.isBlurred(_current.id)) {
+      _toast('Hilangkan buram sebelum mengedit foto.');
+      return;
+    }
     final item = _current;
     if (item.isVideo) setState(() => _editing = true);
     final saved = await Navigator.of(context).push<SavedMediaResult>(
@@ -198,7 +223,13 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 
   Future<void> _copyToClipboard() async {
     try {
-      final ok = await widget.backend.copyImageToClipboard(_current.id);
+      final id = _current.id;
+      if (widget.settings.isBlurred(id) &&
+          !await confirmOriginalPreview(context)) {
+        return;
+      }
+      if (!mounted) return;
+      final ok = await widget.backend.copyImageToClipboard(id);
       if (!mounted) return;
       _toast(ok ? 'Gambar disalin ke clipboard.' : 'Gagal menyalin gambar.');
     } on PlatformException catch (e) {
@@ -262,7 +293,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     final scheme = Theme.of(context).colorScheme;
     final item = _current;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    const barHeight = 84.0;
+    final barHeight = item.isVideo && MediaQuery.sizeOf(context).height < 450
+        ? 64.0
+        : 84.0;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0612),
@@ -335,6 +368,18 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                       widget.onChanged();
                       _toast('Frame resolusi penuh disimpan: ${saved.name}');
                     },
+                  );
+                }
+                if (widget.settings.isBlurred(entry.id)) {
+                  return GestureDetector(
+                    key: ValueKey('blur-${entry.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _chrome = !_chrome),
+                    child: PrivacyBlur(
+                      id: entry.id,
+                      backend: widget.backend,
+                      full: true,
+                    ),
                   );
                 }
                 return _ZoomablePhoto(
@@ -523,6 +568,16 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                               color: fav ? scheme.tertiary : Colors.white,
                               onTap: _toggleFavorite,
                             ),
+                            if (!item.isVideo)
+                              _ViewerAction(
+                                icon: widget.settings.isBlurred(item.id)
+                                    ? Icons.blur_off_rounded
+                                    : Icons.blur_on_rounded,
+                                label: widget.settings.isBlurred(item.id)
+                                    ? 'Perjelas'
+                                    : 'Buramkan',
+                                onTap: _toggleBlur,
+                              ),
                             _ViewerAction(
                               icon: Icons.delete_outline_rounded,
                               label: 'Hapus',
@@ -557,29 +612,34 @@ class _ViewerAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkResponse(
-      onTap: onTap,
-      radius: 40,
-      child: Semantics(
-        button: true,
-        label: label,
-        child: SizedBox(
-          width: 76,
-          height: 64,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 26),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+    return Flexible(
+      child: InkResponse(
+        onTap: onTap,
+        radius: 40,
+        child: Semantics(
+          button: true,
+          label: label,
+          child: SizedBox(
+            width: 86,
+            height: 64,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 26),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

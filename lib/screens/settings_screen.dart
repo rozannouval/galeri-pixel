@@ -37,20 +37,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
-  String _themeLabel(ThemeMode m) => switch (m) {
-    ThemeMode.system => 'Ikuti sistem',
-    ThemeMode.light => 'Terang',
-    ThemeMode.dark => 'Gelap',
-  };
+  AppInfo _info = const AppInfo();
+  bool _checkingUpdate = false;
 
-  String _styleLabel(VisualStyle st) => switch (st) {
-    VisualStyle.expressive => 'Expressive',
-    VisualStyle.glass => 'Liquid Glass',
-    VisualStyle.forest => 'Hutan',
-  };
+  @override
+  void initState() {
+    super.initState();
+    widget.backend
+        .appInfo()
+        .then((v) {
+          if (mounted) setState(() => _info = v);
+        })
+        .catchError((_) {});
+  }
+
+  Future<void> _checkUpdateManual() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final info = await UpdateChecker.check(settings: s, force: true);
+      if (!mounted) return;
+      if (info == null) {
+        _showToast(context, 'Gapix sudah versi terbaru ($kAppVersion).');
+      } else {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            icon: const Icon(Icons.system_update_rounded),
+            title: Text('Pembaruan ${info.version} tersedia'),
+            content: const Text(
+              'Versi baru tersedia di GitHub Releases. Pembaruan tidak wajib. '
+              'Buka halaman unduhan sekarang?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Nanti'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Buka GitHub'),
+              ),
+            ],
+          ),
+        );
+        if (open == true) {
+          await widget.backend.openUrl(info.url);
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        _showToast(
+          context,
+          'Tidak dapat terhubung. Periksa koneksi internet Anda.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget category(IconData icon, String title, Widget page) => ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => _open(page),
+    );
     return Scaffold(
       appBar: AppBar(
         backgroundColor: GlassMode.of(context) ? Colors.transparent : null,
@@ -62,124 +117,188 @@ class _SettingsScreenState extends State<SettingsScreen> {
           builder: (context, _) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              _HubCard(
-                icon: Icons.palette_outlined,
-                title: 'Tampilan',
-                subtitle:
-                    '${_themeLabel(s.themeMode)} · ${_styleLabel(s.style)} · Grid ${s.gridSize.label}',
-                onTap: () => _open(_AppearancePage(settings: s)),
-              ),
-              _HubCard(
-                icon: Icons.photo_library_outlined,
-                title: 'Galeri & Media',
-                subtitle:
-                    '${s.sort.label} · ${s.favorites.length} favorit · Pemutar video',
-                onTap: () => _open(_GalleryMediaPage(settings: s)),
-              ),
-              _HubCard(
-                icon: Icons.shield_outlined,
-                title: 'Keamanan & Brankas',
-                subtitle:
-                    '${s.lockedIds.length} media terkunci · Biometrik / kunci perangkat',
-                onTap: () => _open(
-                  _SecurityPage(settings: s, backend: widget.backend),
+              GlassPanel(
+                child: Column(
+                  children: [
+                    category(
+                      Icons.palette_outlined,
+                      'Tampilan',
+                      _AppearancePage(settings: s),
+                    ),
+                    category(
+                      Icons.photo_library_outlined,
+                      'Galeri',
+                      _GalleryMediaPage(settings: s),
+                    ),
+                    category(
+                      Icons.shield_outlined,
+                      'Keamanan',
+                      _SecurityPage(settings: s, backend: widget.backend),
+                    ),
+                    category(
+                      Icons.wifi_tethering_rounded,
+                      'Share Live',
+                      _ShareLivePage(
+                        settings: s,
+                        sessionActive: widget.sessionActive,
+                      ),
+                    ),
+                    category(
+                      Icons.admin_panel_settings_outlined,
+                      'Izin & Penyimpanan',
+                      _PermissionsStoragePage(backend: widget.backend),
+                    ),
+                  ],
                 ),
               ),
-              _HubCard(
-                icon: Icons.wifi_tethering_rounded,
-                title: 'Share Live',
-                subtitle:
-                    'http://${s.hostName}.local · ${s.networkMode.label}',
-                onTap: () => _open(
-                  _ShareLivePage(
-                    settings: s,
-                    sessionActive: widget.sessionActive,
+              _Section(
+                title: 'Tentang Gapix',
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.share_outlined),
+                    title: const Text('Bagikan aplikasi'),
+                    onTap: () => widget.backend.shareApp(
+                      'Unduh Gapix untuk Android: $kRepoUrl/releases/latest',
+                    ),
                   ),
-                ),
+                  ListTile(
+                    leading: const Icon(Icons.star_outline_rounded),
+                    title: const Text('Suka menggunakan Gapix?'),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () async {
+                      await widget.backend.openUrl(kRepoUrl);
+                      await s.hideStar();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.privacy_tip_outlined),
+                    title: const Text('Kebijakan Privasi'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _open(
+                      const LegalDocumentScreen(kind: LegalDocKind.privacy),
+                    ),
+                  ),
+                ],
               ),
-              _HubCard(
-                icon: Icons.admin_panel_settings_outlined,
-                title: 'Izin & Penyimpanan',
-                subtitle: 'Akses foto, lokasi GPS, notifikasi, cache thumbnail',
-                onTap: () => _open(
-                  _PermissionsStoragePage(backend: widget.backend),
-                ),
+              _Section(
+                title: 'Aplikasi',
+                children: [
+                  ListTile(
+                    leading: const GapixLogo(size: 32),
+                    title: const Text('Gapix'),
+                    trailing: Text(
+                      'v${_info.version.isEmpty ? kAppVersion : _info.version}',
+                    ),
+                    onTap: () => showAboutDialog(
+                      context: context,
+                      applicationName: 'Gapix',
+                      applicationVersion: '$kAppVersion (build $kAppBuild)',
+                      applicationLegalese: kCopyrightLine,
+                      children: [
+                        if (_info.device.isNotEmpty)
+                          Text('${_info.device} · Android ${_info.android}'),
+                      ],
+                    ),
+                  ),
+                  SwitchListTile(
+                    title: const Text('Cek pembaruan otomatis'),
+
+                    value: s.autoCheckUpdate,
+                    onChanged: s.setAutoCheckUpdate,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.system_update_rounded),
+                    title: const Text('Periksa pembaruan sekarang'),
+                    trailing: _checkingUpdate
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.chevron_right_rounded),
+                    onTap: _checkUpdateManual,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.new_releases_outlined),
+                    title: const Text('Catatan rilis (Yang baru)'),
+                    onTap: () => showWhatsNewSheet(context),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.explore_outlined),
+                    title: const Text('Tampilkan panduan awal'),
+
+                    onTap: () async {
+                      await s.setOnboardingDone(false);
+                      if (context.mounted) {
+                        Navigator.of(context).popUntil((r) => r.isFirst);
+                      }
+                    },
+                  ),
+                ],
               ),
-              _HubCard(
-                icon: Icons.info_outline_rounded,
-                title: 'Tentang & Bantuan',
-                subtitle:
-                    'Bagikan aplikasi, Privasi, Syarat & Ketentuan · v$kAppVersion',
-                onTap: () => _open(
-                  _AboutPage(settings: s, backend: widget.backend),
-                ),
+              _Section(
+                title: 'Legal & Lisensi',
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.gavel_rounded),
+                    title: const Text('Syarat & Ketentuan'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const LegalDocumentScreen(kind: LegalDocKind.terms),
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.description_outlined),
+                    title: const Text('Lisensi sumber terbuka'),
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Gapix',
+                      applicationVersion: _info.version.isEmpty
+                          ? kAppVersion
+                          : _info.version,
+                    ),
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
+              _Section(
+                title: 'Pengaturan Lanjutan',
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.restart_alt_rounded,
+                      color: scheme.error,
+                    ),
+                    title: Text(
+                      'Atur ulang pengaturan',
+                      style: TextStyle(color: scheme.error),
+                    ),
+                    subtitle: const Text('Favorit & Brankas tetap tersimpan'),
+                    onTap: () => _confirmAction(
+                      context,
+                      'Atur ulang pengaturan?',
+                      'Semua pengaturan kembali ke bawaan.',
+                      'Atur ulang',
+                      () async {
+                        await s.resetPreferences();
+                        if (context.mounted) {
+                          _showToast(context, 'Pengaturan diatur ulang.');
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              Center(
                 child: Text(
                   kCopyrightLine,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HubCard extends StatelessWidget {
-  const _HubCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassPanel(
-        radius: 22,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 6,
-          ),
-          leading: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, color: scheme.onPrimaryContainer, size: 22),
-          ),
-          title: Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: scheme.onSurfaceVariant,
-          ),
-          onTap: onTap,
         ),
       ),
     );
@@ -405,12 +524,9 @@ class _GalleryMediaPage extends StatelessWidget {
                     subtitle: Text(s.sort.label),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
-                      final v = await _pickOption<SortMode>(
-                        context,
-                        'Urutan',
-                        [for (final o in SortMode.values) (o, o.label)],
-                        s.sort,
-                      );
+                      final v = await _pickOption<SortMode>(context, 'Urutan', [
+                        for (final o in SortMode.values) (o, o.label),
+                      ], s.sort);
                       if (v != null) s.setSort(v);
                     },
                   ),
@@ -796,10 +912,7 @@ class _ShareLivePage extends StatelessWidget {
                       final v = await _pickOption<ShareNetworkMode>(
                         context,
                         'Mode jaringan',
-                        [
-                          for (final m in ShareNetworkMode.values)
-                            (m, m.label),
-                        ],
+                        [for (final m in ShareNetworkMode.values) (m, m.label)],
                         s.networkMode,
                       );
                       if (v != null) s.setNetworkMode(v);
@@ -835,15 +948,10 @@ class _ShareLivePage extends StatelessWidget {
                     subtitle: Text(_minutesLabel(s.sessionMinutes)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
-                      final v = await _pickOption<int>(
-                        context,
-                        'Durasi sesi',
-                        [
-                          for (final m in const [30, 60, 120, 240, 480])
-                            (m, _minutesLabel(m)),
-                        ],
-                        s.sessionMinutes,
-                      );
+                      final v = await _pickOption<int>(context, 'Durasi sesi', [
+                        for (final m in const [30, 60, 120, 240, 480])
+                          (m, _minutesLabel(m)),
+                      ], s.sessionMinutes);
                       if (v != null) s.setSessionMinutes(v);
                     },
                   ),
@@ -980,270 +1088,6 @@ class _PermissionsStoragePageState extends State<_PermissionsStoragePage>
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------- 6. Tentang & Bantuan ----------
-
-class _AboutPage extends StatefulWidget {
-  const _AboutPage({required this.settings, required this.backend});
-  final AppSettings settings;
-  final GalleryBackend backend;
-
-  @override
-  State<_AboutPage> createState() => _AboutPageState();
-}
-
-class _AboutPageState extends State<_AboutPage> {
-  AppInfo _info = const AppInfo();
-  bool _checkingUpdate = false;
-
-  AppSettings get s => widget.settings;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.backend
-        .appInfo()
-        .then((v) {
-          if (mounted) setState(() => _info = v);
-        })
-        .catchError((_) {});
-  }
-
-  Future<void> _checkUpdateManual() async {
-    if (_checkingUpdate) return;
-    setState(() => _checkingUpdate = true);
-    try {
-      final info = await UpdateChecker.check(settings: s, force: true);
-      if (!mounted) return;
-      if (info == null) {
-        _showToast(context, 'Gapix sudah versi terbaru ($kAppVersion).');
-      } else {
-        final open = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            icon: const Icon(Icons.system_update_rounded),
-            title: Text('Pembaruan ${info.version} tersedia'),
-            content: const Text(
-              'Versi baru tersedia di GitHub Releases. Pembaruan tidak wajib. '
-              'Buka halaman unduhan sekarang?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Nanti'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Buka GitHub'),
-              ),
-            ],
-          ),
-        );
-        if (open == true) {
-          await widget.backend.openUrl(info.url);
-        }
-      }
-    } catch (_) {
-      if (mounted) {
-        _showToast(
-          context,
-          'Tidak dapat terhubung. Periksa koneksi internet Anda.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _checkingUpdate = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: GlassMode.of(context) ? Colors.transparent : null,
-        title: const Text('Tentang & Bantuan'),
-      ),
-      body: GlassBackdrop(
-        child: ListenableBuilder(
-          listenable: s,
-          builder: (context, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              _Section(
-                title: 'Aplikasi',
-                children: [
-                  ListTile(
-                    leading: const GapixLogo(size: 40),
-                    title: const Text('Gapix'),
-                    subtitle: Text(
-                      'Versi ${_info.version.isEmpty ? kAppVersion : _info.version}'
-                      '${_info.build > 0 ? " (build ${_info.build})" : ""}\n'
-                      '${_info.device}${_info.android.isEmpty ? "" : " · Android ${_info.android}"}',
-                    ),
-                    isThreeLine: true,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.share_rounded),
-                    title: const Text('Bagikan aplikasi'),
-                    subtitle: const Text(
-                      'Kirim tautan unduhan Gapix ke teman Anda',
-                    ),
-                    onTap: () => widget.backend.shareApp(
-                      'Coba Gapix — galeri Android cepat & privat dengan Share Live Wi-Fi/Hotspot: $kRepoUrl/releases/latest',
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                    child: Material(
-                      color: scheme.tertiaryContainer.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(18),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.star_rounded,
-                          color: scheme.onTertiaryContainer,
-                        ),
-                        title: Text(
-                          'Suka menggunakan Gapix?',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onTertiaryContainer,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Beri bintang di GitHub untuk mendukung pengembangan',
-                          style: TextStyle(color: scheme.onTertiaryContainer),
-                        ),
-                        trailing: Icon(
-                          Icons.open_in_new_rounded,
-                          size: 18,
-                          color: scheme.onTertiaryContainer,
-                        ),
-                        onTap: () async {
-                          await widget.backend.openUrl(kRepoUrl);
-                          await s.hideStar();
-                        },
-                      ),
-                    ),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Cek pembaruan otomatis'),
-                    subtitle: const Text(
-                      'Maksimal 1× sehari bila terhubung internet (opsional)',
-                    ),
-                    value: s.autoCheckUpdate,
-                    onChanged: s.setAutoCheckUpdate,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.system_update_rounded),
-                    title: const Text('Periksa pembaruan sekarang'),
-                    trailing: _checkingUpdate
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.chevron_right_rounded),
-                    onTap: _checkUpdateManual,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.new_releases_outlined),
-                    title: const Text('Catatan rilis (Yang baru)'),
-                    onTap: () => showWhatsNewSheet(context),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.explore_outlined),
-                    title: const Text('Tampilkan panduan awal'),
-                    subtitle: const Text('Ulangi pengenalan & izin media'),
-                    onTap: () async {
-                      await s.setOnboardingDone(false);
-                      if (context.mounted) {
-                        Navigator.of(context).popUntil((r) => r.isFirst);
-                      }
-                    },
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Legal & Lisensi',
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.privacy_tip_outlined),
-                    title: const Text('Kebijakan Privasi'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LegalDocumentScreen(
-                          kind: LegalDocKind.privacy,
-                        ),
-                      ),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.gavel_rounded),
-                    title: const Text('Syarat & Ketentuan'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LegalDocumentScreen(
-                          kind: LegalDocKind.terms,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const ListTile(
-                    leading: Icon(Icons.copyright_rounded),
-                    title: Text(kAuthorName),
-                    subtitle: Text(kCopyrightLine),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.description_outlined),
-                    title: const Text('Lisensi sumber terbuka'),
-                    onTap: () => showLicensePage(
-                      context: context,
-                      applicationName: 'Gapix',
-                      applicationVersion: _info.version.isEmpty
-                          ? kAppVersion
-                          : _info.version,
-                    ),
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Pengaturan Lanjutan',
-                children: [
-                  ListTile(
-                    leading: Icon(
-                      Icons.restart_alt_rounded,
-                      color: scheme.error,
-                    ),
-                    title: Text(
-                      'Atur ulang pengaturan',
-                      style: TextStyle(color: scheme.error),
-                    ),
-                    subtitle: const Text('Favorit & Brankas tetap tersimpan'),
-                    onTap: () => _confirmAction(
-                      context,
-                      'Atur ulang pengaturan?',
-                      'Semua pengaturan kembali ke bawaan.',
-                      'Atur ulang',
-                      () async {
-                        await s.resetPreferences();
-                        if (context.mounted) {
-                          _showToast(context, 'Pengaturan diatur ulang.');
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ),
       ),
     );
