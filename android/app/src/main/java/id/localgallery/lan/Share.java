@@ -20,6 +20,8 @@ public class Share extends Service {
   static volatile String direct = "";
   static volatile String status = "", pin;
   static volatile String mode = "";
+  static volatile long startedAtMs = 0L;
+  static volatile long durationMs = 0L;
   static volatile boolean writable;
   static volatile Server activeServer;
   Server server;
@@ -199,7 +201,7 @@ public class Share extends Service {
                         ? requestedHost
                         : "gapix";
                 int preferredPort = i.getIntExtra("port", 0);
-                final long sessionMs = Math.max(5, Math.min(1440, i.getIntExtra("minutes", 120))) * 60000L;
+                final long sessionMs = Math.max(5, Math.min(1440, i.getIntExtra("minutes", 30))) * 60000L;
                 final boolean mdns = i.getBooleanExtra("mdns", true);
                 final boolean useMdns = mdns && !"hotspot".equals(detectedMode);
                 final String finalMode = detectedMode;
@@ -252,6 +254,8 @@ public class Share extends Service {
                       }
                       server = created;
                       activeServer = created;
+                      startedAtMs = System.currentTimeMillis();
+                      durationMs = sessionMs;
                       mode = finalMode;
                       direct = "http://" + bindIp.getHostAddress() + suffix;
                       status = useMdns ? "http://" + hostName + ".local" + suffix : direct;
@@ -294,6 +298,8 @@ public class Share extends Service {
     if (lock != null && lock.isHeld()) lock.release();
     direct = "";
     mode = "";
+    startedAtMs = 0L;
+    durationMs = 0L;
     activeServer = null;
     handler.removeCallbacks(endSession);
     if (server != null) {

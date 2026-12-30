@@ -1,5 +1,5 @@
-const String kAppVersion = '4.2.0';
-const String kAppBuild = '15';
+const String kAppVersion = '4.3.0';
+const String kAppBuild = '16';
 const String kAuthorName = 'Rozan Nouval';
 const String kCopyrightLine = '© 2026 Rozan Nouval. All rights reserved.';
 const String kRepoUrl = 'https://github.com/rozannouval/galeri-pixel';
@@ -9,20 +9,23 @@ const String kLatestReleaseApi =
 /// Notes displayed once inside the "Yang Baru" bottom sheet after an update.
 const List<(String title, String body)> kWhatsNewItems = [
   (
-    'Penguatan keamanan lokal (tanpa server)',
-    'Share Live tetap praktis dengan PIN 4 digit, kini dilindungi pencabutan sesi di server saat keluar, '
-    'auto-lockout setelah 25 percobaan salah, pemeriksaan constant-time, batas ukuran upload/ZIP, '
-    'dan sinkronisasi Brankas secara langsung. Brankas & layar kunci dilindungi FLAG_SECURE.',
+    'Halaman Sampah (Trash)',
+    'Lihat semua foto dan video di sampah (Android 11+), pulihkan kembali ke galeri, '
+    'atau hapus permanen / kosongkan sampah langsung dari aplikasi.',
   ),
   (
-    'Folder Favorit di Web & hapus folder',
-    'Dashboard Web Share Live kini memiliki folder Favorit khusus di sidebar dan tab Folder '
-    'lengkap dengan tanda hati. Di aplikasi, folder baru tampil paling atas dan dapat dihapus '
-    'dengan mudah langsung dari kartu atau header folder.',
+    'Menu folder lebih rapi & Detail folder',
+    'Di dalam folder, bar atas kini fokus pada judul ringkas, pencarian, dan menu titik tiga '
+    '(Tambah item, Detail folder, dan Hapus folder) tanpa tombol Pengaturan atau Share Live.',
   ),
   (
-    'Liquid Glass mode terang baru',
-    'Tampilan Liquid Glass mode terang di aplikasi dan web didesain ulang dengan efek kaca '
-    'frosted optik putih bersih, tepi hairline tajam, bayangan lembut, dan kontras teks jernih.',
+    'Share Live 30 menit, Kustom & Timer aktif',
+    'Durasi bawaan Share Live kini 30 menit dengan pilihan 10 menit, 30 menit, 1 jam, 2 jam, '
+    'atau Kustom. Pantau lama sesi aktif dan sisa waktu secara langsung.',
+  ),
+  (
+    'Liquid Glass terang, kartu visual & upload Web',
+    'Efek kaca frosted mode terang lebih nyata di aplikasi dan web, pengaturan grid/folder '
+    'dilengkapi ilustrasi visual, splash resume lebih presisi, dan upload Web khusus gambar.',
   ),
 ];

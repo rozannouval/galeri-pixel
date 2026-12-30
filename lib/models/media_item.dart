@@ -111,6 +111,8 @@ class ShareSession {
     this.qrBytes,
     this.write = false,
     this.mode = '',
+    this.startedAtMs = 0,
+    this.durationMs = 0,
   });
 
   final String url;
@@ -119,6 +121,8 @@ class ShareSession {
   final Uint8List? qrBytes;
   final bool write;
   final String mode;
+  final int startedAtMs;
+  final int durationMs;
 
   bool get isOnline => url.startsWith('http');
   bool get hasError => url.isNotEmpty && !isOnline;
@@ -140,6 +144,8 @@ class ShareSession {
       qrBytes: qr,
       write: json['write'] == true,
       mode: (json['mode'] as String?) ?? '',
+      startedAtMs: (json['startedAtMs'] as num?)?.toInt() ?? 0,
+      durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -149,6 +155,8 @@ class ShareSession {
       direct == other.direct &&
       write == other.write &&
       mode == other.mode &&
+      startedAtMs == other.startedAtMs &&
+      durationMs == other.durationMs &&
       (qrBytes?.length ?? 0) == (other.qrBytes?.length ?? 0);
 }
 

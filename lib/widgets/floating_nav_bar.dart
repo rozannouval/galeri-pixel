@@ -50,13 +50,13 @@ class FloatingNavBar extends StatelessWidget {
               boxShadow: glass && !dark
                   ? const [
                       BoxShadow(
-                        color: Color(0x140F172A),
-                        blurRadius: 24,
-                        offset: Offset(0, 8),
+                        color: Color(0x220F2447),
+                        blurRadius: 28,
+                        offset: Offset(0, 10),
                       ),
                       BoxShadow(
-                        color: Color(0x0A0F172A),
-                        blurRadius: 3,
+                        color: Color(0x0E0F2447),
+                        blurRadius: 4,
                         offset: Offset(0, 1),
                       ),
                     ]
@@ -73,7 +73,7 @@ class FloatingNavBar extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: BackdropFilter(
                 enabled: glass,
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                 child: Material(
                   type: MaterialType.transparency,
                   child: Ink(
@@ -86,8 +86,8 @@ class FloatingNavBar extends StatelessWidget {
                           ? Border.all(
                               color: dark
                                   ? const Color(0x2EFFFFFF)
-                                  : const Color(0x1A0F172A),
-                              width: .9,
+                                  : const Color(0xEBFFFFFF),
+                              width: dark ? .9 : 1.2,
                             )
                           : null,
                       gradient: glass
@@ -105,9 +105,9 @@ class FloatingNavBar extends StatelessWidget {
                                       ),
                                     ]
                                   : const [
-                                      Color(0xE8FFFFFF),
-                                      Color(0xC6FFFFFF),
-                                      Color(0xD8F2F6FB),
+                                      Color(0xADFFFFFF),
+                                      Color(0x6EFFFFFF),
+                                      Color(0x91F2F7FF),
                                     ],
                             )
                           : null,
@@ -146,7 +146,7 @@ class FloatingNavBar extends StatelessWidget {
                                         decoration: BoxDecoration(
                                           color: glass && !dark
                                               ? scheme.primary.withValues(
-                                                  alpha: 0.12,
+                                                  alpha: 0.16,
                                                 )
                                               : scheme.secondaryContainer,
                                           borderRadius: BorderRadius.circular(

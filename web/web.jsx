@@ -450,18 +450,36 @@ function App() {
       await refresh();
     }
   }
+  function isAllowedImageFile(file) {
+    const extOk = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|dng)$/i.test(
+      file.name || "",
+    );
+    const type = (file.type || "").toLowerCase();
+    const typeOk = !type || (type.startsWith("image/") && !type.includes("svg"));
+    return extOk && typeOk;
+  }
   function upload(list) {
     if (!edit || !list.length) return;
+    const all = [...list];
+    const images = all.filter(isAllowedImageFile);
+    const skipped = all.length - images.length;
+    if (!images.length) {
+      show("Hanya file gambar yang dapat diunggah (bukan PDF atau dokumen lain).");
+      return;
+    }
+    if (skipped > 0) {
+      show(skipped + " file non-gambar dilewati. Hanya gambar yang diunggah.");
+    }
     if (
       confirm(
         "Unggah " +
-          list.length +
-          " file ke " +
+          images.length +
+          " gambar ke " +
           (folder || "Pictures/Gapix/") +
           "?",
       )
     )
-      run("upload", {}, [...list]);
+      run("upload", {}, images);
   }
   effect(() => {
     function key(e) {
@@ -871,7 +889,7 @@ function App() {
               hidden
               type="file"
               multiple
-              accept="image/*,video/*"
+              accept="image/*"
               onChange={(e) => {
                 upload(e.target.files);
                 e.target.value = "";

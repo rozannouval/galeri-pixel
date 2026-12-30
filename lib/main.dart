@@ -48,15 +48,15 @@ class GapixApp extends StatelessWidget {
                 );
                 if (brightness == Brightness.light) {
                   return base.copyWith(
-                    surface: const Color(0xFFF2F4F8),
+                    surface: const Color(0xFFE6EEF8),
                     surfaceContainerLowest: const Color(0xFFFFFFFF),
-                    surfaceContainerLow: const Color(0xFFF7F9FC),
-                    surfaceContainer: const Color(0xFFEEF2F7),
-                    surfaceContainerHigh: const Color(0xFFE5EBF3),
-                    surfaceContainerHighest: const Color(0xFFDCE4EE),
+                    surfaceContainerLow: const Color(0xFFF2F6FC),
+                    surfaceContainer: const Color(0xFFE9F0FA),
+                    surfaceContainerHigh: const Color(0xFFDDE7F4),
+                    surfaceContainerHighest: const Color(0xFFD1DEEE),
                     onSurface: const Color(0xFF0F172A),
-                    onSurfaceVariant: const Color(0xFF475569),
-                    outlineVariant: const Color(0xFFC8D3E1),
+                    onSurfaceVariant: const Color(0xFF334155),
+                    outlineVariant: const Color(0xFFBDCCE0),
                   );
                 }
                 return base;

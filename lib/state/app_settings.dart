@@ -98,7 +98,7 @@ class AppSettings extends ChangeNotifier {
     hostName = _prefs.getString('hostName') ?? defaultHost;
     mdns = _prefs.getBool('mdns') ?? true;
     port = _prefs.getInt('port') ?? 0;
-    sessionMinutes = _prefs.getInt('sessionMinutes') ?? 120;
+    sessionMinutes = _prefs.getInt('sessionMinutes') ?? 30;
     manageDefault = _prefs.getBool('manageDefault') ?? false;
     networkMode = _enum(
       ShareNetworkMode.values,
@@ -437,7 +437,7 @@ class AppSettings extends ChangeNotifier {
     hostName = defaultHost;
     mdns = true;
     port = 0;
-    sessionMinutes = 120;
+    sessionMinutes = 30;
     manageDefault = false;
     networkMode = ShareNetworkMode.otomatis;
     autoCheckUpdate = true;

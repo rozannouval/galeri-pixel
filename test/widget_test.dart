@@ -13,6 +13,7 @@ import 'package:gapix/services/update_checker.dart';
 import 'package:gapix/state/app_settings.dart';
 import 'package:gapix/utils/color_matrix.dart';
 import 'package:gapix/widgets/cookie_petal_tile.dart';
+import 'package:gapix/widgets/gapix_logo.dart';
 import 'package:gapix/widgets/github_star_banner.dart';
 import 'package:gapix/widgets/video_page.dart';
 import 'package:gapix/widgets/floating_nav_bar.dart';
@@ -31,6 +32,7 @@ class FakeGalleryBackend implements GalleryBackend {
   FakeGalleryBackend(this.items);
 
   final List<MediaItem> items;
+  final List<MediaItem> trashedItems = [];
   ShareSession currentSession = const ShareSession();
   final List<String> actions = [];
   final List<String> openedUrls = [];
@@ -137,6 +139,8 @@ class FakeGalleryBackend implements GalleryBackend {
             qrBytes: _tinyPng,
             write: edit,
             mode: networkMode == 'hotspot' ? 'hotspot' : 'wifi',
+            startedAtMs: DateTime.now().millisecondsSinceEpoch - 5000,
+            durationMs: minutes * 60000,
           )
         : const ShareSession();
   }
@@ -158,6 +162,23 @@ class FakeGalleryBackend implements GalleryBackend {
   @override
   Future<void> purgeMotionCache(List<String> ids) async {
     actions.add('purge:${ids.join(",")}');
+  }
+
+  @override
+  Future<List<MediaItem>> readTrash() async => List.of(trashedItems);
+
+  @override
+  Future<bool> restoreTrash(List<String> ids) async {
+    actions.add('restore:${ids.join(",")}');
+    trashedItems.removeWhere((m) => ids.contains(m.id));
+    return true;
+  }
+
+  @override
+  Future<bool> deleteForever(List<String> ids) async {
+    actions.add('delete_forever:${ids.join(",")}');
+    trashedItems.removeWhere((m) => ids.contains(m.id));
+    return true;
   }
 
   @override
@@ -516,8 +537,16 @@ void main() {
       expect(find.byType(FloatingNavBar), findsOneWidget);
       expect(find.byType(CookiePetalTile), findsNWidgets(3));
       expect(find.text('Share Live'), findsOneWidget);
-      // Welcome GitHub banner has no close button and stays visible during selection without shifting grid.
+      // Welcome GitHub banner has GapixLogo, single GitHubMark, no close button, and doesn't shift grid.
       expect(find.byTooltip('Tutup ajakan'), findsNothing);
+      expect(find.byType(GitHubMark), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(GitHubStarBanner),
+          matching: find.byType(GapixLogo),
+        ),
+        findsOneWidget,
+      );
       final tileYBefore = tester
           .getTopLeft(find.byType(CookiePetalTile).first)
           .dy;
@@ -633,8 +662,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.folderView, FolderViewMode.daftar);
       expect(find.text('Liburan'), findsOneWidget);
-      // Delete the empty custom folder from list view.
-      await tester.tap(find.byTooltip('Hapus folder Liburan'));
+      // Long-pressing folder in overview does NOT trigger delete dialog.
+      await tester.longPress(find.text('Liburan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hapus folder "Liburan"?'), findsNothing);
+      // Open folder -> Pengaturan & Share Live are hidden; use 3-dot menu for Detail & Delete.
+      await tester.tap(find.text('Liburan'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Pengaturan'), findsNothing);
+      expect(find.text('Share Live'), findsNothing);
+      await tester.tap(find.byTooltip('Opsi folder'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tambah item'), findsOneWidget);
+      expect(find.text('Detail folder'), findsOneWidget);
+      expect(find.text('Hapus folder'), findsOneWidget);
+      await tester.tap(find.text('Detail folder'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lokasi'), findsOneWidget);
+      Navigator.pop(tester.element(find.text('Lokasi')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Opsi folder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus folder'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hapus'));
       await tester.pumpAndSettle();
@@ -676,6 +725,7 @@ void main() {
       expect(find.text('Hotspot HP'), findsOneWidget);
       expect(find.text('Share Live aktif'), findsOneWidget);
       expect(find.text('PIN 0429'), findsOneWidget);
+      expect(find.textContaining('Aktif '), findsOneWidget);
 
       await tester.ensureVisible(find.text('Hentikan Share Live'));
       await tester.pumpAndSettle();
@@ -899,10 +949,73 @@ void main() {
     );
   });
 
+  testWidgets('Trash screen lists trashed media, restores and deletes forever', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final (backend, _) = await _boot(tester);
+    backend.trashedItems.addAll([
+      MediaItem(
+        id: 't1',
+        name: 'hapus_1.jpg',
+        mimeType: 'image/jpeg',
+        dateMs: DateTime(2026, 7, 18).millisecondsSinceEpoch,
+        album: 'DCIM/Camera/',
+        uri: 'content://media/t1',
+        durationSec: 0,
+        sizeBytes: 512000,
+      ),
+      MediaItem(
+        id: 't2',
+        name: 'hapus_2.jpg',
+        mimeType: 'image/jpeg',
+        dateMs: DateTime(2026, 7, 17).millisecondsSinceEpoch,
+        album: 'DCIM/Camera/',
+        uri: 'content://media/t2',
+        durationSec: 0,
+        sizeBytes: 256000,
+      ),
+    ]);
+
+    await tester.tap(find.bySemanticsLabel('Album'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sampah'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sampah'), findsOneWidget);
+    expect(find.byType(CookiePetalTile), findsNWidgets(2));
+
+    // Restore first item.
+    await tester.tap(find.byType(CookiePetalTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pulihkan'));
+    await tester.pumpAndSettle();
+    expect(backend.actions, contains('restore:t1'));
+    expect(find.byType(CookiePetalTile), findsOneWidget);
+
+    // Permanently delete remaining item.
+    await tester.tap(find.byType(CookiePetalTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus permanen'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Hapus permanen'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(backend.actions, contains('delete_forever:t2'));
+    expect(find.text('Sampah kosong'), findsOneWidget);
+  });
+
   testWidgets(
     'Settings hub: Share Live, Keamanan, Legal, Bagikan Aplikasi & GitHub Star',
     (tester) async {
       final (backend, settings) = await _boot(tester);
+      expect(settings.sessionMinutes, 30);
 
       await tester.tap(find.byTooltip('Pengaturan'));
       await tester.pumpAndSettle();

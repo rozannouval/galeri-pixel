@@ -1492,35 +1492,36 @@ h3 button {
 .app.dark { color-scheme:dark; }
 .app.glass {
   --wash:
-    radial-gradient(ellipse 80% 55% at 15% -5%, rgba(255, 255, 255, 0.96), transparent 62%),
-    radial-gradient(ellipse 65% 50% at 92% 105%, rgba(214, 224, 240, 0.62), transparent 60%),
-    linear-gradient(155deg, #eef1f6 0%, #f5f7fa 48%, #e7ecf3 100%);
-  --md-sys-color-surface: #f2f4f8;
+    radial-gradient(ellipse 70% 55% at 12% 4%, rgba(168, 208, 255, 0.72), transparent 62%),
+    radial-gradient(ellipse 60% 50% at 90% 34%, rgba(249, 237, 222, 0.78), transparent 60%),
+    radial-gradient(ellipse 70% 55% at 22% 96%, rgba(186, 212, 245, 0.68), transparent 62%),
+    linear-gradient(150deg, #dce6f4 0%, #e7eef8 48%, #d7e3f3 100%);
+  --md-sys-color-surface: #e6eef8;
   --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #f7f9fc;
-  --md-sys-color-surface-container: #edf1f7;
-  --md-sys-color-surface-container-high: #e4eaf2;
-  --md-sys-color-surface-container-highest: #dae2ee;
+  --md-sys-color-surface-container-low: #f2f6fc;
+  --md-sys-color-surface-container: #e9f0fa;
+  --md-sys-color-surface-container-high: #dde7f4;
+  --md-sys-color-surface-container-highest: #d1deee;
   --md-sys-color-on-surface: #0f172a;
-  --md-sys-color-on-surface-variant: #475569;
+  --md-sys-color-on-surface-variant: #334155;
   --md-sys-color-primary: #1d5fd6;
   --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-container: #dce8fc;
+  --md-sys-color-primary-container: #d8e7ff;
   --md-sys-color-on-primary-container: #0f2f6b;
-  --md-sys-color-secondary: #475569;
-  --md-sys-color-secondary-container: #e6ecf5;
-  --md-sys-color-on-secondary-container: #1e293b;
+  --md-sys-color-secondary: #334155;
+  --md-sys-color-secondary-container: #e0eaf7;
+  --md-sys-color-on-secondary-container: #0f172a;
   --md-sys-color-tertiary: #be185d;
   --md-sys-color-on-tertiary: #ffffff;
   --md-sys-color-tertiary-container: #fce7f3;
   --md-sys-color-on-tertiary-container: #831843;
   --md-sys-color-outline: #64748b;
-  --md-sys-color-outline-variant: #cbd5e1;
+  --md-sys-color-outline-variant: #bdcce0;
   --md-sys-color-inverse-surface: #0f172a;
   --md-sys-color-inverse-on-surface: #f8fafc;
-  --pane: rgba(255, 255, 255, 0.72);
-  --line: rgba(15, 23, 42, 0.085);
-  --tint: rgba(29, 95, 214, 0.11);
+  --pane: rgba(255, 255, 255, 0.46);
+  --line: rgba(255, 255, 255, 0.82);
+  --tint: rgba(29, 95, 214, 0.14);
 }
 .app.glass.dark {
   --wash: radial-gradient(ellipse at 6% 0%,#193959,transparent 54%),linear-gradient(138deg,#0c1424 45%,#1b2342);
@@ -1811,15 +1812,15 @@ h3 button {
   background:var(--pane);border:1px solid var(--line)
 }
 .app.glass :is(main,.short,.bar,nav,.login form,.status,.dd-trigger,.search,.dialog,.menu-pop) {
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.64));
-  border: 1px solid rgba(15, 23, 42, 0.085);
+  backdrop-filter: blur(28px) saturate(210%) brightness(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.05);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.34) 55%, rgba(244, 248, 255, 0.50));
+  border: 1px solid rgba(255, 255, 255, 0.82);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.03),
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 12px 30px -10px rgba(15, 23, 42, 0.09);
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.35),
+    0 1px 2px rgba(15, 35, 70, 0.08),
+    0 14px 36px -8px rgba(15, 35, 70, 0.16);
 }
 .app.glass.dark :is(main,.short,.bar,nav,.login form,.status,.dd-trigger,.search,.dialog,.menu-pop) {
   backdrop-filter: blur(24px) saturate(155%);
@@ -1828,8 +1829,8 @@ h3 button {
   border: 1px solid var(--line);
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.14), 0 10px 28px rgba(0, 0, 0, 0.28);
 }
-.app.glass .dialog {
-  background: rgba(255, 255, 255, 0.92);
+.app.glass :is(.dialog,.menu-pop) {
+  background: rgba(255, 255, 255, 0.78);
 }
 .app.glass.dark .dialog {
   background: color-mix(in srgb, var(--md-sys-color-surface) 88%, transparent);

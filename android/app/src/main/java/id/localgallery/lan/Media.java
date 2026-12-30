@@ -80,6 +80,44 @@ class Media {
     return all;
   }
 
+  static ArrayList<Media> readTrashed(Context ctx) {
+    ArrayList<Media> all = new ArrayList<>();
+    if (Build.VERSION.SDK_INT < 30) return all;
+    for (String v : MediaStore.getExternalVolumeNames(ctx))
+      for (boolean video : new boolean[] {false, true}) {
+        Uri table =
+            video
+                ? MediaStore.Video.Media.getContentUri(v)
+                : MediaStore.Images.Media.getContentUri(v);
+        String[] fields = {
+          _ID,
+          DISPLAY_NAME,
+          MIME_TYPE,
+          SIZE,
+          DATE_TAKEN,
+          DATE_MODIFIED,
+          RELATIVE_PATH,
+          video ? DURATION : WIDTH
+        };
+        Bundle args = new Bundle();
+        args.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY);
+        args.putString(
+            ContentResolver.QUERY_ARG_SQL_SELECTION, IS_PENDING + "=0 AND " + SIZE + ">0");
+        try (Cursor c = ctx.getContentResolver().query(table, fields, args, null)) {
+          while (c != null && c.moveToNext()) {
+            Media a = new Media(ContentUris.withAppendedId(table, c.getLong(0)), c, video, v);
+            if (a.type != null
+                && a.name != null
+                && (a.type.startsWith("video/") || a.type.startsWith("image/"))) all.add(a);
+          }
+        } catch (Exception e) {
+          Log.w("Gapix", "Gagal membaca sampah", e);
+        }
+      }
+    all.sort((a, b) -> Long.compare(b.date, a.date));
+    return all;
+  }
+
   static Bitmap thumb(ContentResolver cr, Uri u, int side) throws Exception {
     try {
       return cr.loadThumbnail(u, new Size(side, side), null);

@@ -34,6 +34,9 @@ abstract class GalleryBackend {
   });
   Future<void> setSecureScreen(bool enabled);
   Future<void> purgeMotionCache(List<String> ids);
+  Future<List<MediaItem>> readTrash();
+  Future<bool> restoreTrash(List<String> ids);
+  Future<bool> deleteForever(List<String> ids);
   Future<ShareSession> session();
 
   /// Returns true when the action completed (or was approved by the user).
@@ -160,6 +163,30 @@ class MethodChannelGalleryBackend implements GalleryBackend {
   Future<void> purgeMotionCache(List<String> ids) async {
     if (ids.isEmpty) return;
     await _channel.invokeMethod<void>('purgeMotionCache', {'ids': ids});
+  }
+
+  @override
+  Future<List<MediaItem>> readTrash() async {
+    final raw = await _channel.invokeMethod<String>('readTrash');
+    if (raw == null || raw.isEmpty) return const [];
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final rows = (data['rows'] as List<dynamic>?) ?? const [];
+    return rows
+        .whereType<List<dynamic>>()
+        .map(MediaItem.fromRow)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<bool> restoreTrash(List<String> ids) async {
+    final ok = await _channel.invokeMethod<bool>('restoreTrash', {'ids': ids});
+    return ok ?? false;
+  }
+
+  @override
+  Future<bool> deleteForever(List<String> ids) async {
+    final ok = await _channel.invokeMethod<bool>('deleteForever', {'ids': ids});
+    return ok ?? false;
   }
 
   @override

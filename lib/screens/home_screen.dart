@@ -24,6 +24,7 @@ import '../widgets/move_folder_sheet.dart';
 import '../widgets/share_bottom_sheet.dart';
 import '../widgets/whats_new_sheet.dart';
 import 'settings_screen.dart';
+import 'trash_screen.dart';
 
 enum _GalleryTab { galeri, foto, video, album }
 
@@ -994,6 +995,156 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _openTrash() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TrashScreen(
+          backend: widget.backend,
+          settings: s,
+          onChanged: _loadMedia,
+        ),
+      ),
+    );
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes >= 1073741824) {
+      return '${(bytes / 1073741824).toStringAsFixed(2)} GB';
+    }
+    if (bytes >= 1048576) {
+      return '${(bytes / 1048576).toStringAsFixed(1)} MB';
+    }
+    if (bytes > 0) {
+      return '${(bytes / 1024).ceil()} KB';
+    }
+    return '0 B';
+  }
+
+  Future<void> _showFolderDetails() async {
+    final isFav = _album == _favoritesAlbum;
+    final items = _all
+        .where(
+          (m) =>
+              !s.isLocked(m.id) &&
+              (isFav ? s.isFavorite(m.id) : m.album == _album),
+        )
+        .toList();
+    final photos = items.where((m) => !m.isVideo).length;
+    final videos = items.where((m) => m.isVideo).length;
+    final totalSize = items.fold<int>(0, (sum, m) => sum + m.sizeBytes);
+    final dates = items.map((m) => m.dateMs).where((d) => d > 0).toList()
+      ..sort();
+    final range = dates.isEmpty
+        ? '—'
+        : dates.length == 1
+        ? _dayFmt.format(DateTime.fromMillisecondsSinceEpoch(dates.first))
+        : '${_dayFmt.format(DateTime.fromMillisecondsSinceEpoch(dates.first))} – ${_dayFmt.format(DateTime.fromMillisecondsSinceEpoch(dates.last))}';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: !GlassMode.of(context),
+      backgroundColor: GlassMode.of(context) ? Colors.transparent : null,
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final textTheme = Theme.of(ctx).textTheme;
+        Widget row(IconData icon, String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: scheme.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      value,
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+        return GlassPanel(
+          sheet: true,
+          radius: 28,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                GlassMode.of(ctx) ? 20 : 4,
+                24,
+                24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Detail folder',
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup',
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  row(
+                    isFav ? Icons.favorite_rounded : Icons.folder_outlined,
+                    'Nama folder',
+                    _albumDisplayName(_album),
+                  ),
+                  row(
+                    Icons.folder_open_rounded,
+                    'Lokasi',
+                    isFav ? 'Koleksi Favorit di Gapix' : _album,
+                  ),
+                  row(
+                    Icons.perm_media_outlined,
+                    'Jumlah item',
+                    '${items.length} item ($photos foto, $videos video)',
+                  ),
+                  row(
+                    Icons.data_usage_rounded,
+                    'Total ukuran',
+                    _formatBytes(totalSize),
+                  ),
+                  row(
+                    Icons.date_range_rounded,
+                    'Rentang tanggal',
+                    range,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _openSettings() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -1283,7 +1434,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           album: path,
                                           animatePage: false,
                                         ),
-                                        onDeleteAlbum: _deleteFolder,
                                         onRefresh: _loadMedia,
                                         topBanner: tabHeader.$1,
                                         topBannerExtent: tabHeader.$2,
@@ -1454,6 +1604,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (_sdkInt >= 30) ...[
+                  IconButton.filledTonal(
+                    tooltip: 'Sampah',
+                    onPressed: _openTrash,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 38),
@@ -1484,66 +1642,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
         60,
-      );
-    }
-    if (tab == _GalleryTab.album &&
-        _album.isNotEmpty &&
-        _album != _favoritesAlbum) {
-      return (
-        SizedBox(
-          height: 54,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 12, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _album,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  onPressed: _addItemsToCurrentFolder,
-                  icon: const Icon(
-                    Icons.add_photo_alternate_outlined,
-                    size: 18,
-                  ),
-                  label: const Text('Tambah item'),
-                ),
-                const SizedBox(width: 4),
-                IconButton.filledTonal(
-                  tooltip: 'Hapus folder',
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.errorContainer,
-                    foregroundColor: scheme.onErrorContainer,
-                  ),
-                  onPressed: () {
-                    final count = _all.where((m) => m.album == _album).length;
-                    _deleteFolder(
-                      AlbumGroup(
-                        path: _album,
-                        name: _albumDisplayName(_album),
-                        cover: null,
-                        count: count,
-                        isCustom: s.customFolders.contains(_album),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                ),
-              ],
-            ),
-          ),
-        ),
-        54,
       );
     }
     return (null, 0);
@@ -1640,13 +1738,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ]
               : const [
                   BoxShadow(
-                    color: Color(0x140F172A),
-                    blurRadius: 24,
-                    offset: Offset(0, 8),
+                    color: Color(0x220F2447),
+                    blurRadius: 28,
+                    offset: Offset(0, 10),
                   ),
                   BoxShadow(
-                    color: Color(0x0A0F172A),
-                    blurRadius: 3,
+                    color: Color(0x0E0F2447),
+                    blurRadius: 4,
                     offset: Offset(0, 1),
                   ),
                 ],
@@ -1654,7 +1752,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(50),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
             child: Material(
               type: MaterialType.transparency,
               child: Ink(
@@ -1663,8 +1761,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   border: Border.all(
                     color: dark
                         ? const Color(0x2EFFFFFF)
-                        : const Color(0x1A0F172A),
-                    width: .9,
+                        : const Color(0xEBFFFFFF),
+                    width: dark ? .9 : 1.2,
                   ),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
@@ -1678,9 +1776,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             scheme.surfaceContainerHigh.withValues(alpha: .66),
                           ]
                         : const [
-                            Color(0xE8FFFFFF),
-                            Color(0xC6FFFFFF),
-                            Color(0xD8F2F6FB),
+                            Color(0xADFFFFFF),
+                            Color(0x6EFFFFFF),
+                            Color(0x91F2F7FF),
                           ],
                   ),
                 ),
@@ -1832,82 +1930,146 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 _album.isNotEmpty ? _albumDisplayName(_album) : 'Gapix',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: textTheme.headlineMedium,
-              ),
-            ),
-          IconButton.filledTonal(
-            tooltip: 'Cari',
-            style: IconButton.styleFrom(
-              backgroundColor: scheme.surfaceContainerHigh,
-              foregroundColor: scheme.onSurfaceVariant,
-            ),
-            onPressed: () => setState(() => _searching = true),
-            icon: const Icon(Icons.search_rounded),
-          ),
-          const SizedBox(width: 4),
-          IconButton.filledTonal(
-            tooltip: 'Pengaturan',
-            style: IconButton.styleFrom(
-              backgroundColor: scheme.surfaceContainerHigh,
-              foregroundColor: scheme.onSurfaceVariant,
-            ),
-            onPressed: _openSettings,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          const SizedBox(width: 6),
-          if (MediaQuery.sizeOf(context).width < 370)
-            IconButton.filledTonal(
-              tooltip: _session.isOnline ? 'Live aktif' : 'Share Live',
-              onPressed: _allowed ? _openShareSheet : null,
-              icon: Icon(
-                _session.isOnline
-                    ? Icons.wifi_tethering_rounded
-                    : Icons.sensors_rounded,
-              ),
-            )
-          else if (GlassMode.of(context))
-            GlassPanel(
-              radius: 32,
-              child: TextButton.icon(
-                onPressed: _allowed ? _openShareSheet : null,
-                icon: _session.isOnline
-                    ? Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF10B981),
-                          shape: BoxShape.circle,
-                        ),
+                style: _album.isNotEmpty
+                    ? textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
                       )
-                    : const Icon(Icons.sensors_rounded, size: 19),
-                label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
+                    : textTheme.headlineMedium,
               ),
-            )
-          else
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: _session.isOnline
-                    ? scheme.primary
-                    : scheme.tertiary,
-                foregroundColor: _session.isOnline
-                    ? scheme.onPrimary
-                    : scheme.onTertiary,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                minimumSize: const Size(0, 42),
-              ),
-              onPressed: _allowed ? _openShareSheet : null,
-              icon: _session.isOnline
-                  ? Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF34D399),
-                        shape: BoxShape.circle,
-                      ),
-                    )
-                  : const Icon(Icons.sensors_rounded, size: 19),
-              label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
             ),
+            IconButton.filledTonal(
+              tooltip: 'Cari',
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.surfaceContainerHigh,
+                foregroundColor: scheme.onSurfaceVariant,
+              ),
+              onPressed: () => setState(() => _searching = true),
+              icon: const Icon(Icons.search_rounded),
+            ),
+            if (_album.isNotEmpty) ...[
+              const SizedBox(width: 4),
+              PopupMenuButton<String>(
+                tooltip: 'Opsi folder',
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: (value) {
+                  if (value == 'add') {
+                    _addItemsToCurrentFolder();
+                  } else if (value == 'detail') {
+                    _showFolderDetails();
+                  } else if (value == 'delete') {
+                    final count = _all.where((m) => m.album == _album).length;
+                    _deleteFolder(
+                      AlbumGroup(
+                        path: _album,
+                        name: _albumDisplayName(_album),
+                        cover: null,
+                        count: count,
+                        isCustom: s.customFolders.contains(_album),
+                      ),
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (_album != _favoritesAlbum)
+                    const PopupMenuItem(
+                      value: 'add',
+                      child: ListTile(
+                        leading: Icon(Icons.add_photo_alternate_outlined),
+                        title: Text('Tambah item'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: 'detail',
+                    child: ListTile(
+                      leading: Icon(Icons.info_outline_rounded),
+                      title: Text('Detail folder'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  if (_album != _favoritesAlbum)
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.delete_outline_rounded,
+                          color: scheme.error,
+                        ),
+                        title: Text(
+                          'Hapus folder',
+                          style: TextStyle(color: scheme.error),
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                ],
+              ),
+            ] else ...[
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                tooltip: 'Pengaturan',
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurfaceVariant,
+                ),
+                onPressed: _openSettings,
+                icon: const Icon(Icons.settings_outlined),
+              ),
+              const SizedBox(width: 6),
+              if (MediaQuery.sizeOf(context).width < 370)
+                IconButton.filledTonal(
+                  tooltip: _session.isOnline ? 'Live aktif' : 'Share Live',
+                  onPressed: _allowed ? _openShareSheet : null,
+                  icon: Icon(
+                    _session.isOnline
+                        ? Icons.wifi_tethering_rounded
+                        : Icons.sensors_rounded,
+                  ),
+                )
+              else if (GlassMode.of(context))
+                GlassPanel(
+                  radius: 32,
+                  child: TextButton.icon(
+                    onPressed: _allowed ? _openShareSheet : null,
+                    icon: _session.isOnline
+                        ? Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF10B981),
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        : const Icon(Icons.sensors_rounded, size: 19),
+                    label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
+                  ),
+                )
+              else
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _session.isOnline
+                        ? scheme.primary
+                        : scheme.tertiary,
+                    foregroundColor: _session.isOnline
+                        ? scheme.onPrimary
+                        : scheme.onTertiary,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: const Size(0, 42),
+                  ),
+                  onPressed: _allowed ? _openShareSheet : null,
+                  icon: _session.isOnline
+                      ? Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF34D399),
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      : const Icon(Icons.sensors_rounded, size: 19),
+                  label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
+                ),
+            ],
           ],
         ),
       ),

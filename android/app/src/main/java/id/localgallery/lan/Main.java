@@ -58,10 +58,16 @@ public class Main extends FlutterActivity {
       };
 
   volatile Map<String, Media> files = Collections.emptyMap();
+  volatile Map<String, Media> trashedFiles = Collections.emptyMap();
   String lastDirect = "", cachedQr = "";
   boolean active;
   String[] perms;
-  MethodChannel.Result musicResult, trashResult, legacyResult, moveResult;
+  MethodChannel.Result musicResult,
+      trashResult,
+      legacyResult,
+      moveResult,
+      restoreResult,
+      deleteForeverResult;
   final ArrayDeque<Uri> legacyQueue = new ArrayDeque<>();
   final ArrayList<Uri> pendingMoveUris = new ArrayList<>();
   String pendingMoveDest = "";
@@ -150,6 +156,12 @@ public class Main extends FlutterActivity {
         moveResult.success(false);
         moveResult = null;
       }
+    } else if (r == 86 && restoreResult != null) {
+      restoreResult.success(c == RESULT_OK);
+      restoreResult = null;
+    } else if (r == 87 && deleteForeverResult != null) {
+      deleteForeverResult.success(c == RESULT_OK);
+      deleteForeverResult = null;
     }
   }
 
@@ -232,7 +244,7 @@ public class Main extends FlutterActivity {
                 .putExtra("networkMode", (String) call.argument("networkMode"));
         Integer port = call.argument("port"), minutes = call.argument("minutes");
         svc.putExtra("port", port == null ? 0 : port);
-        svc.putExtra("minutes", minutes == null ? 120 : minutes);
+        svc.putExtra("minutes", minutes == null ? 30 : minutes);
         List<String> locked = call.argument("locked");
         if (locked != null && !locked.isEmpty()) {
           svc.putStringArrayListExtra("locked", new ArrayList<>(locked));
@@ -264,6 +276,15 @@ public class Main extends FlutterActivity {
               }
             });
         result.success(null);
+        break;
+      case "readTrash":
+        handleReadTrash(result);
+        break;
+      case "restoreTrash":
+        handleTrashManage(call, result, false);
+        break;
+      case "deleteForever":
+        handleTrashManage(call, result, true);
         break;
       case "purgeMotionCache":
         List<String> purgeIds = call.argument("ids");
@@ -347,6 +368,92 @@ public class Main extends FlutterActivity {
     }
   }
 
+  private void handleReadTrash(MethodChannel.Result result) {
+    reader.execute(
+        () -> {
+          try {
+            JSONArray rows = new JSONArray();
+            Map<String, Media> map = new HashMap<>();
+            if (allowed() && Build.VERSION.SDK_INT >= 30) {
+              for (Media m : Media.readTrashed(this)) {
+                map.put(m.id, m);
+                rows.put(
+                    new JSONArray()
+                        .put(m.id)
+                        .put(m.name)
+                        .put(m.type)
+                        .put(m.date)
+                        .put(m.album)
+                        .put(m.uri.toString())
+                        .put(m.duration)
+                        .put(m.size)
+                        .put(m.motion));
+              }
+            }
+            trashedFiles = map;
+            String payload =
+                new JSONObject()
+                    .put("rows", rows)
+                    .put("supported", Build.VERSION.SDK_INT >= 30)
+                    .toString();
+            h.post(() -> result.success(payload));
+          } catch (Exception e) {
+            h.post(() -> result.error("trash", e.getMessage(), null));
+          }
+        });
+  }
+
+  private void handleTrashManage(
+      MethodCall call, MethodChannel.Result result, boolean permanent) {
+    if (Build.VERSION.SDK_INT < 30) {
+      result.error("unsupported", "Sampah hanya tersedia di Android 11 ke atas.", null);
+      return;
+    }
+    List<String> ids = call.argument("ids");
+    if (ids == null || ids.isEmpty()) {
+      result.error("size", "Pilih minimal 1 item.", null);
+      return;
+    }
+    ArrayList<Uri> uris = new ArrayList<>();
+    for (String id : ids) {
+      Media m = trashedFiles.get(id);
+      if (m != null) uris.add(m.uri);
+    }
+    if (uris.isEmpty() || uris.size() > 400) {
+      result.error("size", "Pilih 1 sampai 400 item.", null);
+      return;
+    }
+    runOnUiThread(
+        () -> {
+          try {
+            if (permanent) {
+              deleteForeverResult = result;
+              startIntentSenderForResult(
+                  MediaStore.createDeleteRequest(getContentResolver(), uris).getIntentSender(),
+                  87,
+                  null,
+                  0,
+                  0,
+                  0);
+            } else {
+              restoreResult = result;
+              startIntentSenderForResult(
+                  MediaStore.createTrashRequest(getContentResolver(), uris, false)
+                      .getIntentSender(),
+                  86,
+                  null,
+                  0,
+                  0,
+                  0);
+            }
+          } catch (Exception e) {
+            if (permanent) deleteForeverResult = null;
+            else restoreResult = null;
+            result.error("trash", "Gagal membuka konfirmasi sistem.", null);
+          }
+        });
+  }
+
   private void handleRead(MethodChannel.Result result) {
     if (perms == null) {
       result.error("wait", "Buka aplikasi kembali", null);
@@ -393,6 +500,7 @@ public class Main extends FlutterActivity {
     Integer sideArg = call.argument("side");
     int side = sideArg != null ? Math.max(120, Math.min(800, sideArg)) : 400;
     Media m = id == null ? null : files.get(id);
+    if (m == null && id != null) m = trashedFiles.get(id);
     if (m == null) {
       result.error("missing", "Media tidak ditemukan", null);
       return;
@@ -426,6 +534,7 @@ public class Main extends FlutterActivity {
     boolean raw = Boolean.TRUE.equals(call.argument("raw"));
     int maxSide = maxSideArg != null ? Math.max(512, Math.min(4096, maxSideArg)) : 2048;
     Media m = id == null ? null : files.get(id);
+    if (m == null && id != null) m = trashedFiles.get(id);
     if (m == null) {
       result.error("missing", "Media tidak ditemukan", null);
       return;
@@ -777,6 +886,8 @@ public class Main extends FlutterActivity {
               .put("qrBase64", cachedQr)
               .put("write", Share.writable)
               .put("mode", Share.mode == null ? "" : Share.mode)
+              .put("startedAtMs", Share.startedAtMs)
+              .put("durationMs", Share.durationMs)
               .toString();
       result.success(payload);
     } catch (Exception e) {

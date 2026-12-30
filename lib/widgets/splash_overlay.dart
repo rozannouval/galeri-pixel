@@ -166,11 +166,33 @@ class _GapixEntryGateState extends State<GapixEntryGate>
   void _scheduleSplashStart() {
     if (_splashStarted) return;
     _splashStarted = true;
+    // Wait two frames so Android finishes delivering status-bar insets on warm resume.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _measureTarget();
-      _controller.forward(from: 0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _measureTarget();
+        _controller.forward(from: 0);
+      });
     });
+  }
+
+  Rect _resolveTargetRect(double topPad) {
+    final fallback = Rect.fromLTWH(12, topPad + 10, 40, 40);
+    final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final logoBox = _logoKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox != null &&
+        logoBox != null &&
+        logoBox.hasSize &&
+        stackBox.hasSize) {
+      final offset = logoBox.localToGlobal(Offset.zero, ancestor: stackBox);
+      if (offset.dx.isFinite &&
+          offset.dy.isFinite &&
+          (topPad <= 0 || offset.dy >= topPad * 0.5)) {
+        return offset & logoBox.size;
+      }
+    }
+    return _targetRect ?? fallback;
   }
 
   void _measureTarget() {
@@ -181,7 +203,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
         logoBox.hasSize &&
         stackBox.hasSize) {
       final offset = logoBox.localToGlobal(Offset.zero, ancestor: stackBox);
-      if (mounted) {
+      if (mounted && offset.dx.isFinite && offset.dy.isFinite) {
         setState(() => _targetRect = offset & logoBox.size);
       }
     }
@@ -277,12 +299,15 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                         width: 84,
                         height: 84,
                       )
-                    : (_targetRect ?? Rect.fromLTWH(12, topPad + 8, 42, 42));
+                    : _resolveTargetRect(topPad);
 
                 return AnimatedBuilder(
                   animation: _controller,
                   builder: (context, _) {
                     final t = _controller.value;
+                    final liveEnd = _appLocked
+                        ? endRect
+                        : _resolveTargetRect(topPad);
                     final popIn = Curves.easeOutBack.transform(
                       (t / 0.24).clamp(0.0, 1.0).toDouble(),
                     );
@@ -298,7 +323,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                         ? 1.0 - ((t - 0.84) / 0.16).clamp(0.0, 1.0).toDouble()
                         : 1.0;
                     final rect =
-                        Rect.lerp(startRect, endRect, flyT) ?? endRect;
+                        Rect.lerp(startRect, liveEnd, flyT) ?? liveEnd;
                     final logoScale = t < 0.26 ? 0.84 + 0.16 * popIn : 1.0;
 
                     return Stack(

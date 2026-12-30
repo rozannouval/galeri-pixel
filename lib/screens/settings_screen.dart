@@ -11,6 +11,7 @@ import '../widgets/github_star_banner.dart';
 import '../widgets/glass.dart';
 import '../widgets/whats_new_sheet.dart';
 import 'legal_screen.dart';
+import 'trash_screen.dart';
 import 'vault_screen.dart';
 
 /// Clean, uncluttered Material 3 Expressive Settings Hub.
@@ -147,7 +148,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     category(
                       Icons.admin_panel_settings_outlined,
                       'Izin & Penyimpanan',
-                      _PermissionsStoragePage(backend: widget.backend),
+                      _PermissionsStoragePage(
+                        backend: widget.backend,
+                        settings: s,
+                      ),
                     ),
                   ],
                 ),
@@ -533,14 +537,26 @@ class _AppearancePage extends StatelessWidget {
                   ),
                   _Block(
                     title: 'Ukuran grid foto',
-                    child: SegmentedButton<GridSize>(
-                      showSelectedIcon: false,
-                      segments: [
-                        for (final g in GridSize.values)
-                          ButtonSegment(value: g, label: Text(g.label)),
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < GridSize.values.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(
+                            child: _VisualOptionCard(
+                              label: GridSize.values[i].label,
+                              selected: s.gridSize == GridSize.values[i],
+                              onTap: () => s.setGridSize(GridSize.values[i]),
+                              preview: _LayoutSchematic(
+                                kind: switch (GridSize.values[i]) {
+                                  GridSize.kecil => _SchematicKind.gridSmall,
+                                  GridSize.sedang => _SchematicKind.gridMedium,
+                                  GridSize.besar => _SchematicKind.gridLarge,
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                      selected: {s.gridSize},
-                      onSelectionChanged: (v) => s.setGridSize(v.first),
                     ),
                   ),
                   _Block(
@@ -548,20 +564,33 @@ class _AppearancePage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<GridLayout>(
-                            showSelectedIcon: false,
-                            segments: [
-                              for (final l in GridLayout.values)
-                                ButtonSegment(value: l, label: Text(l.label)),
-                            ],
-                            selected: {s.gridLayout},
-                            onSelectionChanged: (v) =>
-                                s.setGridLayout(v.first),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _VisualOptionCard(
+                                label: GridLayout.seragam.label,
+                                selected: s.gridLayout == GridLayout.seragam,
+                                onTap: () =>
+                                    s.setGridLayout(GridLayout.seragam),
+                                preview: const _LayoutSchematic(
+                                  kind: _SchematicKind.gridMedium,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _VisualOptionCard(
+                                label: GridLayout.mosaik.label,
+                                selected: s.gridLayout == GridLayout.mosaik,
+                                onTap: () => s.setGridLayout(GridLayout.mosaik),
+                                preview: const _LayoutSchematic(
+                                  kind: _SchematicKind.mosaic,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
                           s.gridLayout.description,
                           style: Theme.of(context).textTheme.bodySmall
@@ -576,23 +605,30 @@ class _AppearancePage extends StatelessWidget {
                   ),
                   _Block(
                     title: 'Tampilan folder',
-                    child: SegmentedButton<FolderViewMode>(
-                      showSelectedIcon: false,
-                      segments: [
-                        for (final m in FolderViewMode.values)
-                          ButtonSegment(
-                            value: m,
-                            icon: Icon(
-                              m == FolderViewMode.grid
-                                  ? Icons.grid_view_rounded
-                                  : Icons.view_list_rounded,
-                              size: 18,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _VisualOptionCard(
+                            label: FolderViewMode.grid.label,
+                            selected: s.folderView == FolderViewMode.grid,
+                            onTap: () => s.setFolderView(FolderViewMode.grid),
+                            preview: const _LayoutSchematic(
+                              kind: _SchematicKind.folderGrid,
                             ),
-                            label: Text(m.label),
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _VisualOptionCard(
+                            label: FolderViewMode.daftar.label,
+                            selected: s.folderView == FolderViewMode.daftar,
+                            onTap: () => s.setFolderView(FolderViewMode.daftar),
+                            preview: const _LayoutSchematic(
+                              kind: _SchematicKind.folderList,
+                            ),
+                          ),
+                        ),
                       ],
-                      selected: {s.folderView},
-                      onSelectionChanged: (v) => s.setFolderView(v.first),
                     ),
                   ),
                   SwitchListTile(
@@ -924,7 +960,65 @@ class _ShareLivePage extends StatelessWidget {
   final AppSettings settings;
   final bool sessionActive;
 
-  String _minutesLabel(int m) => m < 60 ? '$m menit' : '${m ~/ 60} jam';
+  String _minutesLabel(int m) {
+    if (m < 60) return '$m menit';
+    final h = m ~/ 60;
+    final rem = m % 60;
+    return rem == 0 ? '$h jam' : '$h jam $rem menit';
+  }
+
+  Future<void> _pickCustomDuration(BuildContext context) async {
+    final controller = TextEditingController(text: '${settings.sessionMinutes}');
+    String? error;
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Durasi sesi kustom'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  suffixText: 'menit',
+                  errorText: error,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setLocal(() => error = null),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Masukkan antara 5 sampai 1440 menit (24 jam).',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final v = int.tryParse(controller.text.trim()) ?? -1;
+                if (v < 5 || v > 1440) {
+                  setLocal(() => error = 'Gunakan 5–1440 menit');
+                  return;
+                }
+                Navigator.pop(ctx, v);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != null) settings.setSessionMinutes(result);
+  }
 
   Future<void> _editHost(BuildContext context) async {
     final s = settings;
@@ -1109,11 +1203,18 @@ class _ShareLivePage extends StatelessWidget {
                     subtitle: Text(_minutesLabel(s.sessionMinutes)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
+                      const presets = [10, 30, 60, 120];
+                      final isCustom = !presets.contains(s.sessionMinutes);
                       final v = await _pickOption<int>(context, 'Durasi sesi', [
-                        for (final m in const [30, 60, 120, 240, 480])
-                          (m, _minutesLabel(m)),
-                      ], s.sessionMinutes);
-                      if (v != null) s.setSessionMinutes(v);
+                        for (final m in presets) (m, _minutesLabel(m)),
+                        (-1, isCustom ? 'Kustom (${_minutesLabel(s.sessionMinutes)})…' : 'Kustom…'),
+                      ], isCustom ? -1 : s.sessionMinutes);
+                      if (v == null) return;
+                      if (v == -1 && context.mounted) {
+                        await _pickCustomDuration(context);
+                      } else {
+                        s.setSessionMinutes(v);
+                      }
                     },
                   ),
                   SwitchListTile(
@@ -1145,8 +1246,12 @@ class _ShareLivePage extends StatelessWidget {
 // ---------- 5. Izin & Penyimpanan ----------
 
 class _PermissionsStoragePage extends StatefulWidget {
-  const _PermissionsStoragePage({required this.backend});
+  const _PermissionsStoragePage({
+    required this.backend,
+    required this.settings,
+  });
   final GalleryBackend backend;
+  final AppSettings settings;
 
   @override
   State<_PermissionsStoragePage> createState() =>
@@ -1231,6 +1336,23 @@ class _PermissionsStoragePageState extends State<_PermissionsStoragePage>
               title: 'Penyimpanan',
               children: [
                 ListTile(
+                  leading: const Icon(Icons.delete_outline_rounded),
+                  title: const Text('Sampah'),
+                  subtitle: const Text(
+                    'Lihat, pulihkan, atau hapus permanen media di sampah',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TrashScreen(
+                        backend: widget.backend,
+                        settings: widget.settings,
+                        onChanged: () {},
+                      ),
+                    ),
+                  ),
+                ),
+                ListTile(
                   leading: const Icon(Icons.cleaning_services_outlined),
                   title: const Text('Bersihkan cache thumbnail'),
                   subtitle: const Text('Foto asli tidak terpengaruh'),
@@ -1282,6 +1404,210 @@ class _Section extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _SchematicKind {
+  gridSmall,
+  gridMedium,
+  gridLarge,
+  mosaic,
+  folderGrid,
+  folderList,
+}
+
+class _VisualOptionCard extends StatelessWidget {
+  const _VisualOptionCard({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.preview,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected
+          ? scheme.primaryContainer
+          : scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(height: 44, width: double.infinity, child: preview),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (selected) ...[
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 15,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LayoutSchematic extends StatelessWidget {
+  const _LayoutSchematic({required this.kind});
+  final _SchematicKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: SizedBox(
+        width: 58,
+        height: 40,
+        child: CustomPaint(
+          painter: _SchematicPainter(
+            kind: kind,
+            color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
+            accent: scheme.primary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SchematicPainter extends CustomPainter {
+  const _SchematicPainter({
+    required this.kind,
+    required this.color,
+    required this.accent,
+  });
+
+  final _SchematicKind kind;
+  final Color color;
+  final Color accent;
+
+  void _box(Canvas canvas, Rect rect, Color c, {double r = 3}) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(r)),
+      Paint()..color = c,
+    );
+  }
+
+  void _grid(Canvas canvas, Size size, int cols, int rows, {double r = 3}) {
+    const gap = 3.0;
+    final w = (size.width - gap * (cols - 1)) / cols;
+    final h = (size.height - gap * (rows - 1)) / rows;
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        _box(
+          canvas,
+          Rect.fromLTWH(x * (w + gap), y * (h + gap), w, h),
+          (x == 0 && y == 0) ? accent : color,
+          r: r,
+        );
+      }
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    switch (kind) {
+      case _SchematicKind.gridSmall:
+        _grid(canvas, size, 4, 3, r: 2);
+      case _SchematicKind.gridMedium:
+        _grid(canvas, size, 3, 2, r: 3);
+      case _SchematicKind.gridLarge:
+        _grid(canvas, size, 2, 2, r: 4);
+      case _SchematicKind.mosaic:
+        const gap = 3.0;
+        final bigW = (size.width - gap) * 0.58;
+        final smallW = size.width - gap - bigW;
+        final smallH = (size.height - gap) / 2;
+        _box(canvas, Rect.fromLTWH(0, 0, bigW, size.height), accent, r: 4);
+        _box(canvas, Rect.fromLTWH(bigW + gap, 0, smallW, smallH), color, r: 3);
+        _box(
+          canvas,
+          Rect.fromLTWH(bigW + gap, smallH + gap, smallW, smallH),
+          color,
+          r: 3,
+        );
+      case _SchematicKind.folderGrid:
+        const gap = 4.0;
+        final w = (size.width - gap) / 2;
+        final h = (size.height - gap - 6) / 2;
+        for (var y = 0; y < 2; y++) {
+          for (var x = 0; x < 2; x++) {
+            final ox = x * (w + gap);
+            final oy = y * (h + gap + 3);
+            _box(
+              canvas,
+              Rect.fromLTWH(ox, oy, w, h),
+              (x == 0 && y == 0) ? accent : color,
+              r: 4,
+            );
+            _box(
+              canvas,
+              Rect.fromLTWH(ox + 1, oy + h + 1.5, w * 0.65, 2),
+              color,
+              r: 1,
+            );
+          }
+        }
+      case _SchematicKind.folderList:
+        const gap = 4.0;
+        final h = (size.height - gap * 2) / 3;
+        for (var y = 0; y < 3; y++) {
+          final oy = y * (h + gap);
+          _box(
+            canvas,
+            Rect.fromLTWH(0, oy, h, h),
+            y == 0 ? accent : color,
+            r: 3,
+          );
+          _box(
+            canvas,
+            Rect.fromLTWH(h + 5, oy + h * 0.25, size.width - h - 10, h * 0.5),
+            color,
+            r: 2,
+          );
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SchematicPainter old) =>
+      old.kind != kind || old.color != color || old.accent != accent;
 }
 
 class _Block extends StatelessWidget {

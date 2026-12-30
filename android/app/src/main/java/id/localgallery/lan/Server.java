@@ -199,10 +199,13 @@ class Server implements Runnable {
         || dest.startsWith("/")) throw new IOException();
     if (op.equals("upload")) {
       checkName(name);
-      String mime =
-          MimeTypeMap.getSingleton()
-              .getMimeTypeFromExtension(
-                  name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+      int dot = name.lastIndexOf('.');
+      if (dot <= 0 || dot == name.length() - 1) throw new IOException("image_only");
+      String ext = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+      String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+      if (mime == null || !mime.startsWith("image/") || mime.contains("svg")) {
+        throw new IOException("image_only");
+      }
       insert(name, mime, dest, body, len);
       return;
     }
@@ -312,6 +315,8 @@ class Server implements Runnable {
               400,
               "approval".equals(e.getMessage())
                   ? "Persetujuan di HP ditolak atau kedaluwarsa."
+                  : "image_only".equals(e.getMessage())
+                  ? "Hanya file gambar yang dapat diunggah."
                   : "Operasi gagal. Periksa izin, format, dan album tujuan.");
       }
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'glass.dart';
 
 import 'package:flutter/services.dart';
@@ -155,8 +157,18 @@ class ShareBottomSheet extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (session.startedAtMs > 0) ...[
+                  Center(
+                    child: _LiveSessionTimer(
+                      startedAtMs: session.startedAtMs,
+                      durationMs: session.durationMs,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Text(
-                  '${session.write ? "Mode kelola. Buka Gapix untuk menyetujui perubahan." : "Hanya lihat dan unduh."} Sesi berakhir setelah 2 jam.',
+                  '${session.write ? "Mode kelola. Buka Gapix untuk menyetujui perubahan." : "Hanya lihat dan unduh."} '
+                  '${session.durationMs > 0 ? "Sesi berakhir otomatis setelah ${_fmtDurationLabel(session.durationMs)}." : "Sesi berakhir otomatis sesuai durasi pengaturan."}',
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -277,6 +289,105 @@ class ShareBottomSheet extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+String _fmtDurationLabel(int ms) {
+  final mins = (ms / 60000).round();
+  if (mins < 60) return '$mins menit';
+  final h = mins ~/ 60;
+  final m = mins % 60;
+  return m == 0 ? '$h jam' : '$h jam $m menit';
+}
+
+String _fmtClock(Duration d) {
+  final safe = d.isNegative ? Duration.zero : d;
+  final h = safe.inHours;
+  final m = safe.inMinutes.remainder(60).toString().padLeft(2, '0');
+  final s = safe.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:$m:$s' : '$m:$s';
+}
+
+class _LiveSessionTimer extends StatefulWidget {
+  const _LiveSessionTimer({
+    required this.startedAtMs,
+    required this.durationMs,
+  });
+
+  final int startedAtMs;
+  final int durationMs;
+
+  @override
+  State<_LiveSessionTimer> createState() => _LiveSessionTimerState();
+}
+
+class _LiveSessionTimerState extends State<_LiveSessionTimer> {
+  Timer? _timer;
+  late int _nowMs = DateTime.now().millisecondsSinceEpoch;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _nowMs = DateTime.now().millisecondsSinceEpoch);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final elapsed = Duration(
+      milliseconds: (_nowMs - widget.startedAtMs).clamp(0, 86400000 * 7),
+    );
+    final remaining = widget.durationMs > 0
+        ? Duration(
+            milliseconds:
+                (widget.durationMs - elapsed.inMilliseconds).clamp(
+                  0,
+                  widget.durationMs,
+                ),
+          )
+        : null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.schedule_rounded,
+            size: 16,
+            color: scheme.onSecondaryContainer,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              remaining != null
+                  ? 'Aktif ${_fmtClock(elapsed)} · Sisa ${_fmtClock(remaining)}'
+                  : 'Aktif ${_fmtClock(elapsed)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: scheme.onSecondaryContainer,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
