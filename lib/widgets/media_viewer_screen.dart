@@ -8,6 +8,7 @@ import 'details_sheet.dart';
 import 'move_folder_sheet.dart';
 import 'photo_editor_screen.dart';
 import 'video_page.dart';
+import 'video_editor_screen.dart';
 
 class MediaViewerScreen extends StatefulWidget {
   const MediaViewerScreen({
@@ -39,6 +40,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   late final PageController _pages;
   late List<MediaItem> _items;
   late int _index;
+  bool _editing = false;
+  Offset? _start;
+  int? _finger;
   bool _chrome = true;
   bool _zoomed = false;
   bool _videoFullscreen = false;
@@ -82,19 +86,18 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   }
 
   Future<void> _edit() async {
-    if (_current.isVideo) {
-      await _run('edit');
-      return;
-    }
+    final item = _current;
+    if (item.isVideo) setState(() => _editing = true);
     final saved = await Navigator.of(context).push<SavedMediaResult>(
       MaterialPageRoute<SavedMediaResult>(
-        builder: (_) => PhotoEditorScreen(
-          item: _current,
-          backend: widget.backend,
-        ),
+        builder: (_) => item.isVideo
+            ? VideoEditorScreen(item: item, backend: widget.backend)
+            : PhotoEditorScreen(item: _current, backend: widget.backend),
       ),
     );
-    if (!mounted || saved == null) return;
+    if (!mounted) return;
+    if (_editing) setState(() => _editing = false);
+    if (saved == null) return;
     widget.onChanged();
     _toast('Salinan tersimpan: ${saved.name}');
   }
@@ -136,7 +139,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      final ok = await widget.backend.action(trash ? 'trash' : 'delete', [item.id]);
+      final ok = await widget.backend.action(trash ? 'trash' : 'delete', [
+        item.id,
+      ]);
       if (!mounted) return;
       if (!ok) {
         _toast('Penghapusan dibatalkan.');
@@ -208,50 +213,81 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
       backgroundColor: const Color(0xFF0A0612),
       body: Stack(
         children: [
-          PageView.builder(
-            controller: _pages,
-            itemCount: _items.length,
-            physics: _zoomed
-                ? const NeverScrollableScrollPhysics()
-                : const PageScrollPhysics(),
-            onPageChanged: (i) => setState(() {
-              _index = i;
-              _zoomed = false;
-              _videoFullscreen = false;
-              _chrome = true;
-            }),
-            itemBuilder: (context, i) {
-              final entry = _items[i];
-              if (entry.isVideo) {
-                return VideoPage(
-                  key: ValueKey('v-${entry.id}'),
-                  item: entry,
-                  active: i == _index,
+          Listener(
+            onPointerDown: (e) {
+              if (_finger != null || _zoomed) {
+                _start = null;
+                return;
+              }
+              _finger = e.pointer;
+              _start = e.position;
+            },
+            onPointerCancel: (_) {
+              _finger = null;
+              _start = null;
+            },
+            onPointerUp: (e) {
+              if (_finger != e.pointer) return;
+              _finger = null;
+              final start = _start;
+              _start = null;
+              if (start == null || _zoomed) return;
+              final delta = start - e.position;
+              if (delta.dy > 68 && delta.dy > delta.dx.abs() * 1.6) {
+                showMediaDetails(
+                  context,
                   backend: widget.backend,
-                  settings: widget.settings,
-                  chromeVisible: _chrome,
-                  controlsBottom: _videoFullscreen
-                      ? bottomInset + 10
-                      : barHeight + bottomInset + 4,
-                  onToggleChrome: () => setState(() => _chrome = !_chrome),
-                  onAutoHide: () {
-                    if (mounted && _chrome) setState(() => _chrome = false);
-                  },
-                  onFullscreenChanged: (fs) {
-                    if (mounted) setState(() => _videoFullscreen = fs);
-                  },
+                  item: _current,
                 );
               }
-              return _ZoomablePhoto(
-                key: ValueKey('p-${entry.id}'),
-                item: entry,
-                backend: widget.backend,
-                onTap: () => setState(() => _chrome = !_chrome),
-                onZoomChanged: (z) {
-                  if (i == _index && z != _zoomed) setState(() => _zoomed = z);
-                },
-              );
             },
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: _items.length,
+              physics: _zoomed
+                  ? const NeverScrollableScrollPhysics()
+                  : const PageScrollPhysics(),
+              onPageChanged: (i) => setState(() {
+                _index = i;
+                _zoomed = false;
+                _videoFullscreen = false;
+                _chrome = true;
+              }),
+              itemBuilder: (context, i) {
+                final entry = _items[i];
+                if (entry.isVideo) {
+                  return VideoPage(
+                    key: ValueKey('v-${entry.id}'),
+                    item: entry,
+                    active: i == _index && !_editing,
+                    backend: widget.backend,
+                    settings: widget.settings,
+                    chromeVisible: _chrome,
+                    controlsBottom: _videoFullscreen
+                        ? bottomInset + 10
+                        : barHeight + bottomInset + 4,
+                    onToggleChrome: () => setState(() => _chrome = !_chrome),
+                    onAutoHide: () {
+                      if (mounted && _chrome) setState(() => _chrome = false);
+                    },
+                    onFullscreenChanged: (fs) {
+                      if (mounted) setState(() => _videoFullscreen = fs);
+                    },
+                  );
+                }
+                return _ZoomablePhoto(
+                  key: ValueKey('p-${entry.id}'),
+                  item: entry,
+                  backend: widget.backend,
+                  onTap: () => setState(() => _chrome = !_chrome),
+                  onZoomChanged: (z) {
+                    if (i == _index && z != _zoomed) {
+                      setState(() => _zoomed = z);
+                    }
+                  },
+                );
+              },
+            ),
           ),
           Positioned(
             top: 0,
@@ -300,7 +336,10 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                             ),
                             Text(
                               '${_index + 1} / ${_items.length}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 12),
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
                             ),
                           ],
                         ),
@@ -447,7 +486,11 @@ class _ViewerAction extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
-                style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w500),
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ],
           ),

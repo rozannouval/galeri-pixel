@@ -684,14 +684,11 @@ public class Main extends FlutterActivity {
       result.error("missing", "Media tidak ditemukan.", null);
       return;
     }
-    if (m.type != null && m.type.startsWith("video/")) {
-      result.error("type", "Editor bawaan hanya mendukung foto.", null);
-      return;
-    }
+    boolean video = m.type != null && m.type.startsWith("video/");
     imagePool.execute(
         () -> {
           try {
-            String json = ImageEditor.saveEdited(this, m, args);
+            String json = video ? VideoEditor.save(this, m, args) : ImageEditor.saveEdited(this, m, args);
             h.post(() -> result.success(json));
           } catch (Exception e) {
             String msg =

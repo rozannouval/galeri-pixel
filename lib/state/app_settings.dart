@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum VisualStyle { expressive, glass, forest }
+
 enum SortMode { terbaru, terlama, nama, terbesar }
 
 enum GroupMode { hari, bulan, tanpa }
@@ -11,43 +13,43 @@ enum ShareNetworkMode { otomatis, wifi, hotspot }
 
 extension ShareNetworkModeLabel on ShareNetworkMode {
   String get label => switch (this) {
-        ShareNetworkMode.otomatis => 'Otomatis (Wi-Fi / Hotspot)',
-        ShareNetworkMode.wifi => 'Wi-Fi saja',
-        ShareNetworkMode.hotspot => 'Hotspot HP saja',
-      };
+    ShareNetworkMode.otomatis => 'Otomatis (Wi-Fi / Hotspot)',
+    ShareNetworkMode.wifi => 'Wi-Fi saja',
+    ShareNetworkMode.hotspot => 'Hotspot HP saja',
+  };
 }
 
 extension SortModeLabel on SortMode {
   String get label => switch (this) {
-        SortMode.terbaru => 'Terbaru dulu',
-        SortMode.terlama => 'Terlama dulu',
-        SortMode.nama => 'Nama (A–Z)',
-        SortMode.terbesar => 'Ukuran terbesar',
-      };
+    SortMode.terbaru => 'Terbaru dulu',
+    SortMode.terlama => 'Terlama dulu',
+    SortMode.nama => 'Nama (A–Z)',
+    SortMode.terbesar => 'Ukuran terbesar',
+  };
   bool get byDate => this == SortMode.terbaru || this == SortMode.terlama;
 }
 
 extension GroupModeLabel on GroupMode {
   String get label => switch (this) {
-        GroupMode.hari => 'Per hari',
-        GroupMode.bulan => 'Per bulan',
-        GroupMode.tanpa => 'Tanpa pengelompokan',
-      };
+    GroupMode.hari => 'Per hari',
+    GroupMode.bulan => 'Per bulan',
+    GroupMode.tanpa => 'Tanpa pengelompokan',
+  };
 }
 
 extension GridSizeLabel on GridSize {
   String get label => switch (this) {
-        GridSize.kecil => 'Kecil',
-        GridSize.sedang => 'Sedang',
-        GridSize.besar => 'Besar',
-      };
+    GridSize.kecil => 'Kecil',
+    GridSize.sedang => 'Sedang',
+    GridSize.besar => 'Besar',
+  };
 
   /// Target tile width in logical pixels.
   double get tileWidth => switch (this) {
-        GridSize.kecil => 78,
-        GridSize.sedang => 104,
-        GridSize.besar => 144,
-      };
+    GridSize.kecil => 78,
+    GridSize.sedang => 104,
+    GridSize.besar => 144,
+  };
 }
 
 /// All user preferences and favourites, persisted with shared_preferences.
@@ -56,6 +58,8 @@ class AppSettings extends ChangeNotifier {
     themeMode = ThemeMode.values.byName(
       _prefs.getString('themeMode') ?? ThemeMode.dark.name,
     );
+    style = _enum(VisualStyle.values, 'style', VisualStyle.expressive);
+    navLabels = _prefs.getBool('navLabels') ?? false;
     dynamicColor = _prefs.getBool('dynamicColor') ?? true;
     gridSize = _enum(GridSize.values, 'gridSize', GridSize.sedang);
     sort = _enum(SortMode.values, 'sort', SortMode.terbaru);
@@ -68,7 +72,11 @@ class AppSettings extends ChangeNotifier {
     port = _prefs.getInt('port') ?? 0;
     sessionMinutes = _prefs.getInt('sessionMinutes') ?? 120;
     manageDefault = _prefs.getBool('manageDefault') ?? false;
-    networkMode = _enum(ShareNetworkMode.values, 'networkMode', ShareNetworkMode.otomatis);
+    networkMode = _enum(
+      ShareNetworkMode.values,
+      'networkMode',
+      ShareNetworkMode.otomatis,
+    );
     autoCheckUpdate = _prefs.getBool('autoCheckUpdate') ?? true;
     lastUpdateCheckMs = _prefs.getInt('lastUpdateCheckMs') ?? 0;
     updateEtag = _prefs.getString('updateEtag') ?? '';
@@ -82,7 +90,9 @@ class AppSettings extends ChangeNotifier {
   static Future<AppSettings> load() async =>
       AppSettings(await SharedPreferences.getInstance());
 
-  static final RegExp _hostPattern = RegExp(r'^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$');
+  static final RegExp _hostPattern = RegExp(
+    r'^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$',
+  );
   static bool isValidHost(String value) => _hostPattern.hasMatch(value);
   static bool isValidPort(int value) => value >= 1024 && value <= 65535;
 
@@ -92,7 +102,22 @@ class AppSettings extends ChangeNotifier {
   int revision = 0;
 
   late ThemeMode themeMode;
+  late VisualStyle style;
+  late bool navLabels;
   late bool dynamicColor;
+
+  void setStyle(VisualStyle value) {
+    style = value;
+    _prefs.setString('style', value.name);
+    _changed();
+  }
+
+  void setNavLabels(bool value) {
+    navLabels = value;
+    _prefs.setBool('navLabels', value);
+    _changed();
+  }
+
   late GridSize gridSize;
   late SortMode sort;
   late GroupMode group;
@@ -266,6 +291,8 @@ class AppSettings extends ChangeNotifier {
       await _prefs.setString('lastSeenVersion', keepSeen);
     }
     themeMode = ThemeMode.dark;
+    style = VisualStyle.expressive;
+    navLabels = false;
     dynamicColor = true;
     gridSize = GridSize.sedang;
     sort = SortMode.terbaru;

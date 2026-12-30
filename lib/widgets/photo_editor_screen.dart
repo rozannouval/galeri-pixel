@@ -7,7 +7,25 @@ import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../utils/color_matrix.dart';
 
-enum _EditorTab { pangkas, sesuaikan, filter, markup }
+enum _EditorTab { pangkas, sesuaikan, filter, mask, markup }
+
+class _Mask {
+  Offset center = const Offset(.5, .5);
+  double radius = .35;
+  final values = [.25, 0.0, 0.0, 0.0];
+  List<double> get matrix => PhotoColorMatrix.compose(
+    brightness: values[0],
+    contrast: values[1],
+    saturation: values[2],
+    warmth: values[3],
+  );
+  Map<String, dynamic> payload() => {
+    'x': center.dx,
+    'y': center.dy,
+    'radius': radius,
+    'matrix': matrix,
+  };
+}
 
 enum _AdjustKey {
   kecerahan,
@@ -23,48 +41,48 @@ enum _AspectChoice { bebas, asli, r1x1, r4x3, r3x4, r16x9, r9x16 }
 
 extension _AdjustMeta on _AdjustKey {
   String get label => switch (this) {
-        _AdjustKey.kecerahan => 'Kecerahan',
-        _AdjustKey.kontras => 'Kontras',
-        _AdjustKey.saturasi => 'Saturasi',
-        _AdjustKey.kehangatan => 'Kehangatan',
-        _AdjustKey.sorotan => 'Sorotan',
-        _AdjustKey.bayangan => 'Bayangan',
-        _AdjustKey.vignette => 'Vignette',
-      };
+    _AdjustKey.kecerahan => 'Kecerahan',
+    _AdjustKey.kontras => 'Kontras',
+    _AdjustKey.saturasi => 'Saturasi',
+    _AdjustKey.kehangatan => 'Kehangatan',
+    _AdjustKey.sorotan => 'Sorotan',
+    _AdjustKey.bayangan => 'Bayangan',
+    _AdjustKey.vignette => 'Vignette',
+  };
 
   IconData get icon => switch (this) {
-        _AdjustKey.kecerahan => Icons.brightness_6_outlined,
-        _AdjustKey.kontras => Icons.contrast_rounded,
-        _AdjustKey.saturasi => Icons.palette_outlined,
-        _AdjustKey.kehangatan => Icons.thermostat_rounded,
-        _AdjustKey.sorotan => Icons.wb_sunny_outlined,
-        _AdjustKey.bayangan => Icons.brightness_low_outlined,
-        _AdjustKey.vignette => Icons.vignette_outlined,
-      };
+    _AdjustKey.kecerahan => Icons.brightness_6_outlined,
+    _AdjustKey.kontras => Icons.contrast_rounded,
+    _AdjustKey.saturasi => Icons.palette_outlined,
+    _AdjustKey.kehangatan => Icons.thermostat_rounded,
+    _AdjustKey.sorotan => Icons.wb_sunny_outlined,
+    _AdjustKey.bayangan => Icons.brightness_low_outlined,
+    _AdjustKey.vignette => Icons.vignette_outlined,
+  };
 
   double get min => this == _AdjustKey.vignette ? 0.0 : -1.0;
 }
 
 extension _AspectMeta on _AspectChoice {
   String get label => switch (this) {
-        _AspectChoice.bebas => 'Bebas',
-        _AspectChoice.asli => 'Asli',
-        _AspectChoice.r1x1 => '1:1',
-        _AspectChoice.r4x3 => '4:3',
-        _AspectChoice.r3x4 => '3:4',
-        _AspectChoice.r16x9 => '16:9',
-        _AspectChoice.r9x16 => '9:16',
-      };
+    _AspectChoice.bebas => 'Bebas',
+    _AspectChoice.asli => 'Asli',
+    _AspectChoice.r1x1 => '1:1',
+    _AspectChoice.r4x3 => '4:3',
+    _AspectChoice.r3x4 => '3:4',
+    _AspectChoice.r16x9 => '16:9',
+    _AspectChoice.r9x16 => '9:16',
+  };
 
   double? ratioFor(double imageAspect) => switch (this) {
-        _AspectChoice.bebas => null,
-        _AspectChoice.asli => imageAspect,
-        _AspectChoice.r1x1 => 1.0,
-        _AspectChoice.r4x3 => 4.0 / 3.0,
-        _AspectChoice.r3x4 => 3.0 / 4.0,
-        _AspectChoice.r16x9 => 16.0 / 9.0,
-        _AspectChoice.r9x16 => 9.0 / 16.0,
-      };
+    _AspectChoice.bebas => null,
+    _AspectChoice.asli => imageAspect,
+    _AspectChoice.r1x1 => 1.0,
+    _AspectChoice.r4x3 => 4.0 / 3.0,
+    _AspectChoice.r3x4 => 3.0 / 4.0,
+    _AspectChoice.r16x9 => 16.0 / 9.0,
+    _AspectChoice.r9x16 => 9.0 / 16.0,
+  };
 }
 
 class _MarkupStroke {
@@ -81,13 +99,13 @@ class _MarkupStroke {
   final List<Offset> points;
 
   Map<String, dynamic> toPayload() => {
-        'color': color,
-        'width': widthRatio,
-        'alpha': alpha,
-        'points': [
-          for (final p in points) [p.dx.clamp(0.0, 1.0), p.dy.clamp(0.0, 1.0)],
-        ],
-      };
+    'color': color,
+    'width': widthRatio,
+    'alpha': alpha,
+    'points': [
+      for (final p in points) [p.dx.clamp(0.0, 1.0), p.dy.clamp(0.0, 1.0)],
+    ],
+  };
 }
 
 class PhotoEditorScreen extends StatefulWidget {
@@ -142,6 +160,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   };
   FilterPreset _preset = FilterPreset.asli;
 
+  final _masks = <_Mask>[];
+  int _selected = 0, _parameter = 0;
+  _Mask get _mask => _masks[_selected];
+  static const _controls = ['Cahaya', 'Kontras', 'Saturasi', 'Suhu', 'Radius'];
+  void _addMask() {
+    _masks.add(_Mask());
+    _selected = _masks.length - 1;
+  }
+
   // Markup.
   final List<_MarkupStroke> _strokes = [];
   _MarkupStroke? _activeStroke;
@@ -154,7 +181,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   // Drag tracking for crop handles.
   String? _activeHandle;
 
-  double get _geoAspect => (_rotateTurns % 2 == 0) ? _rawAspect : (1.0 / _rawAspect);
+  double get _geoAspect =>
+      (_rotateTurns % 2 == 0) ? _rawAspect : (1.0 / _rawAspect);
 
   bool get _isDirty {
     if (_rotateTurns != 0 || _flipH || _straighten.abs() > 0.05) return true;
@@ -166,19 +194,19 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     }
     if (_preset != FilterPreset.asli) return true;
     if (_adj.values.any((v) => v.abs() > 0.005)) return true;
-    if (_strokes.isNotEmpty) return true;
+    if (_masks.isNotEmpty || _strokes.isNotEmpty) return true;
     return false;
   }
 
   List<double> _currentMatrix() => PhotoColorMatrix.compose(
-        brightness: _adj[_AdjustKey.kecerahan]!,
-        contrast: _adj[_AdjustKey.kontras]!,
-        saturation: _adj[_AdjustKey.saturasi]!,
-        warmth: _adj[_AdjustKey.kehangatan]!,
-        highlights: _adj[_AdjustKey.sorotan]!,
-        shadows: _adj[_AdjustKey.bayangan]!,
-        preset: _preset,
-      );
+    brightness: _adj[_AdjustKey.kecerahan]!,
+    contrast: _adj[_AdjustKey.kontras]!,
+    saturation: _adj[_AdjustKey.saturasi]!,
+    warmth: _adj[_AdjustKey.kehangatan]!,
+    highlights: _adj[_AdjustKey.sorotan]!,
+    shadows: _adj[_AdjustKey.bayangan]!,
+    preset: _preset,
+  );
 
   @override
   void didChangeDependencies() {
@@ -223,6 +251,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       for (final k in _AdjustKey.values) {
         _adj[k] = 0.0;
       }
+      _masks.clear();
       _strokes.clear();
       _activeStroke = null;
       _activePointer = null;
@@ -290,6 +319,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     try {
       final saved = await widget.backend.saveEdited({
         'id': widget.item.id,
+        'masks': [for (final mask in _masks) mask.payload()],
         'matrix': _currentMatrix(),
         'cropLeft': _crop.left,
         'cropTop': _crop.top,
@@ -308,9 +338,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan: $e')),
-        );
+        ..showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
     }
   }
 
@@ -425,10 +453,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         if (await _confirmDiscard()) nav.pop();
       },
       child: Theme(
-        data: Theme.of(context).copyWith(
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: _bg,
-        ),
+        data: Theme.of(
+          context,
+        ).copyWith(brightness: Brightness.dark, scaffoldBackgroundColor: _bg),
         child: Scaffold(
           backgroundColor: _bg,
           body: SafeArea(
@@ -439,7 +466,10 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final box = Size(constraints.maxWidth, constraints.maxHeight);
+                      final box = Size(
+                        constraints.maxWidth,
+                        constraints.maxHeight,
+                      );
                       final imgRect = _fitImageRect(box);
                       final cropPx = Rect.fromLTRB(
                         imgRect.left + _crop.left * imgRect.width,
@@ -467,7 +497,12 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                             child: Transform(
                               alignment: Alignment.center,
                               transform: Matrix4.identity()
-                                ..scaleByDouble(_flipH ? -1.0 : 1.0, 1.0, 1.0, 1.0),
+                                ..scaleByDouble(
+                                  _flipH ? -1.0 : 1.0,
+                                  1.0,
+                                  1.0,
+                                  1.0,
+                                ),
                               child: Image(
                                 image: GapixImageProvider(
                                   backend: widget.backend,
@@ -492,11 +527,11 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                       );
 
                       Offset toNorm(Offset pos) => Offset(
-                            ((pos.dx - cropPx.left) / math.max(1.0, cropPx.width))
-                                .clamp(0.0, 1.0),
-                            ((pos.dy - cropPx.top) / math.max(1.0, cropPx.height))
-                                .clamp(0.0, 1.0),
-                          );
+                        ((pos.dx - cropPx.left) / math.max(1.0, cropPx.width))
+                            .clamp(0.0, 1.0),
+                        ((pos.dy - cropPx.top) / math.max(1.0, cropPx.height))
+                            .clamp(0.0, 1.0),
+                      );
 
                       final canvasStack = Stack(
                         children: [
@@ -504,6 +539,41 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                             rect: imgRect,
                             child: ClipRect(child: imageLayer),
                           ),
+                          for (final m in _masks)
+                            Positioned.fromRect(
+                              rect: imgRect,
+                              child: ClipRect(
+                                child: ShaderMask(
+                                  blendMode: BlendMode.dstIn,
+                                  shaderCallback: (bounds) => RadialGradient(
+                                    center: Alignment(
+                                      2 *
+                                              (_crop.left +
+                                                  m.center.dx * _crop.width) -
+                                          1,
+                                      2 *
+                                              (_crop.top +
+                                                  m.center.dy * _crop.height) -
+                                          1,
+                                    ),
+                                    radius:
+                                        m.radius *
+                                        cropPx.shortestSide /
+                                        imgRect.shortestSide,
+                                    colors: const [
+                                      Colors.white,
+                                      Colors.white,
+                                      Colors.transparent,
+                                    ],
+                                    stops: const [0, .55, 1],
+                                  ).createShader(bounds),
+                                  child: ColorFiltered(
+                                    colorFilter: ColorFilter.matrix(m.matrix),
+                                    child: imageLayer,
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (vignette > 0.01)
                             Positioned.fromRect(
                               rect: cropPx,
@@ -523,6 +593,31 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                                         ),
                                       ],
                                       stops: const [0.0, 0.45, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_tab == _EditorTab.mask && _masks.isNotEmpty)
+                            Positioned.fromRect(
+                              rect: Rect.fromCircle(
+                                center: Offset(
+                                  cropPx.left + _mask.center.dx * cropPx.width,
+                                  cropPx.top + _mask.center.dy * cropPx.height,
+                                ),
+                                radius: _mask.radius * cropPx.shortestSide,
+                              ),
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white70),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.control_point,
+                                      color: Colors.white,
+                                      size: 20,
                                     ),
                                   ),
                                 ),
@@ -549,7 +644,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                                 painter: _CropOverlayPainter(
                                   imageRect: imgRect,
                                   cropRect: cropPx,
-                                  showGrid: _tab == _EditorTab.pangkas &&
+                                  showGrid:
+                                      _tab == _EditorTab.pangkas &&
                                       (_draggingCrop || _straightenOpen),
                                   showHandles: _tab == _EditorTab.pangkas,
                                 ),
@@ -559,6 +655,20 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                         ],
                       );
 
+                      if (_tab == _EditorTab.mask) {
+                        void place(Offset position) {
+                          if (_masks.isNotEmpty) {
+                            setState(() => _mask.center = toNorm(position));
+                          }
+                        }
+
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) => place(d.localPosition),
+                          onPanUpdate: (d) => place(d.localPosition),
+                          child: canvasStack,
+                        );
+                      }
                       if (_tab == _EditorTab.markup) {
                         return Listener(
                           behavior: HitTestBehavior.opaque,
@@ -567,7 +677,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                             if (!cropPx.contains(e.localPosition)) return;
                             final stroke = _MarkupStroke(
                               color: _brushColor.toARGB32(),
-                              widthRatio: _highlighter ? _brushSize * 2.2 : _brushSize,
+                              widthRatio: _highlighter
+                                  ? _brushSize * 2.2
+                                  : _brushSize,
                               alpha: _highlighter ? 0.42 : 1.0,
                               points: [toNorm(e.localPosition)],
                             );
@@ -579,7 +691,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                             });
                           },
                           onPointerMove: (e) {
-                            if (e.pointer != _activePointer || _activeStroke == null) {
+                            if (e.pointer != _activePointer ||
+                                _activeStroke == null) {
                               return;
                             }
                             final norm = toNorm(e.localPosition);
@@ -627,7 +740,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                           }
                         },
                         onPanUpdate: (d) {
-                          if (_tab == _EditorTab.pangkas && _activeHandle != null) {
+                          if (_tab == _EditorTab.pangkas &&
+                              _activeHandle != null) {
                             _updateCrop(d.delta, imgRect);
                           }
                         },
@@ -770,7 +884,11 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                     ),
                   ],
                   const SizedBox(width: 2),
-                  const Icon(Icons.expand_more_rounded, color: Colors.white70, size: 18),
+                  const Icon(
+                    Icons.expand_more_rounded,
+                    color: Colors.white70,
+                    size: 18,
+                  ),
                 ],
               ),
             ),
@@ -801,13 +919,35 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     if (_tab == _EditorTab.pangkas && _straightenOpen) {
       return _buildSlider(
         label: 'Luruskan',
-        valueText: '${_straighten >= 0 ? "+" : ""}${_straighten.toStringAsFixed(1)}°',
+        valueText:
+            '${_straighten >= 0 ? "+" : ""}${_straighten.toStringAsFixed(1)}°',
         min: -45,
         max: 45,
         value: _straighten,
         accent: scheme.primary,
         onChanged: (v) => setState(() => _straighten = v),
         onReset: () => setState(() => _straighten = 0),
+      );
+    }
+    if (_tab == _EditorTab.mask && _masks.isNotEmpty) {
+      final radius = _parameter == 4;
+      final value = radius ? _mask.radius : _mask.values[_parameter];
+      void change(double v) => setState(() {
+        if (radius) {
+          _mask.radius = v;
+        } else {
+          _mask.values[_parameter] = v;
+        }
+      });
+      return _buildSlider(
+        label: _controls[_parameter],
+        valueText: '${(value * 100).round()}',
+        min: radius ? 0.05 : -1,
+        max: 1,
+        value: value,
+        accent: scheme.primary,
+        onChanged: change,
+        onReset: () => change(radius ? 0.35 : 0),
       );
     }
     if (_tab == _EditorTab.sesuaikan) {
@@ -897,90 +1037,151 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     switch (_tab) {
       case _EditorTab.pangkas:
         for (final c in _AspectChoice.values) {
-          children.add(_ToolTile(
-            label: c.label,
-            icon: Icons.crop_rounded,
-            active: _aspect == c,
-            onTap: () => _applyAspect(c),
-          ));
+          children.add(
+            _ToolTile(
+              label: c.label,
+              icon: Icons.crop_rounded,
+              active: _aspect == c,
+              onTap: () => _applyAspect(c),
+            ),
+          );
         }
       case _EditorTab.sesuaikan:
         for (final k in _AdjustKey.values) {
           final active = _adjustKey == k;
           final modified = _adj[k]!.abs() > 0.005;
-          children.add(_ToolTile(
-            label: k.label,
-            icon: k.icon,
-            active: active,
-            dot: modified,
-            onTap: () => setState(() => _adjustKey = k),
-          ));
+          children.add(
+            _ToolTile(
+              label: k.label,
+              icon: k.icon,
+              active: active,
+              dot: modified,
+              onTap: () => setState(() => _adjustKey = k),
+            ),
+          );
+        }
+      case _EditorTab.mask:
+        if (_masks.length < 6) {
+          children.add(
+            _ToolTile(
+              label: 'Tambah',
+              icon: Icons.add,
+              active: false,
+              onTap: () => setState(_addMask),
+            ),
+          );
+        }
+        if (_masks.isNotEmpty) {
+          children.add(
+            _ToolTile(
+              label: 'Mask ${_selected + 1}/${_masks.length}',
+              icon: Icons.layers_outlined,
+              active: true,
+              onTap: () =>
+                  setState(() => _selected = (_selected + 1) % _masks.length),
+            ),
+          );
+          for (var i = 0; i < _controls.length; i++) {
+            children.add(
+              _ToolTile(
+                label: _controls[i],
+                icon: i == 4
+                    ? Icons.radio_button_unchecked
+                    : _AdjustKey.values[i].icon,
+                active: _parameter == i,
+                onTap: () => setState(() => _parameter = i),
+              ),
+            );
+          }
+          children.add(
+            _ToolTile(
+              label: 'Hapus',
+              icon: Icons.delete_outline,
+              active: false,
+              onTap: () => setState(() {
+                _masks.removeAt(_selected);
+                _selected = 0;
+              }),
+            ),
+          );
         }
       case _EditorTab.filter:
         for (final p in FilterPreset.values) {
-          children.add(_ToolTile(
-            label: p.label,
-            icon: Icons.auto_awesome_outlined,
-            active: _preset == p,
-            onTap: () => setState(() => _preset = p),
-          ));
+          children.add(
+            _ToolTile(
+              label: p.label,
+              icon: Icons.auto_awesome_outlined,
+              active: _preset == p,
+              onTap: () => setState(() => _preset = p),
+            ),
+          );
         }
       case _EditorTab.markup:
-        children.add(_ToolTile(
-          label: 'Pena',
-          icon: Icons.edit_rounded,
-          active: !_highlighter,
-          onTap: () => setState(() => _highlighter = false),
-        ));
-        children.add(_ToolTile(
-          label: 'Stabilo',
-          icon: Icons.highlight_rounded,
-          active: _highlighter,
-          onTap: () => setState(() => _highlighter = true),
-        ));
+        children.add(
+          _ToolTile(
+            label: 'Pena',
+            icon: Icons.edit_rounded,
+            active: !_highlighter,
+            onTap: () => setState(() => _highlighter = false),
+          ),
+        );
+        children.add(
+          _ToolTile(
+            label: 'Stabilo',
+            icon: Icons.highlight_rounded,
+            active: _highlighter,
+            onTap: () => setState(() => _highlighter = true),
+          ),
+        );
         for (final col in _swatches) {
           final selected = _brushColor.toARGB32() == col.toARGB32();
-          children.add(Padding(
-            padding: const EdgeInsets.only(right: 10, top: 20),
-            child: GestureDetector(
-              onTap: () => setState(() => _brushColor = col),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: col,
-                  border: Border.all(
-                    color: selected ? scheme.tertiary : Colors.white38,
-                    width: selected ? 3 : 1.5,
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(right: 10, top: 20),
+              child: GestureDetector(
+                onTap: () => setState(() => _brushColor = col),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: col,
+                    border: Border.all(
+                      color: selected ? scheme.tertiary : Colors.white38,
+                      width: selected ? 3 : 1.5,
+                    ),
                   ),
                 ),
               ),
             ),
-          ));
+          );
         }
-        children.add(_ToolTile(
-          label: 'Urung',
-          icon: Icons.undo_rounded,
-          active: false,
-          onTap: _strokes.isEmpty
-              ? () {}
-              : () => setState(() {
+        children.add(
+          _ToolTile(
+            label: 'Urung',
+            icon: Icons.undo_rounded,
+            active: false,
+            onTap: _strokes.isEmpty
+                ? () {}
+                : () => setState(() {
                     _strokes.removeLast();
                     _strokeRev++;
                   }),
-        ));
-        children.add(_ToolTile(
-          label: 'Hapus',
-          icon: Icons.delete_sweep_outlined,
-          active: false,
-          onTap: _strokes.isEmpty
-              ? () {}
-              : () => setState(() {
+          ),
+        );
+        children.add(
+          _ToolTile(
+            label: 'Hapus',
+            icon: Icons.delete_sweep_outlined,
+            active: false,
+            onTap: _strokes.isEmpty
+                ? () {}
+                : () => setState(() {
                     _strokes.clear();
                     _strokeRev++;
                   }),
-        ));
+          ),
+        );
     }
 
     return SizedBox(
@@ -999,6 +1200,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       return InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: () => setState(() {
+          if (tab == _EditorTab.mask && _masks.isEmpty) _addMask();
           _tab = tab;
           if (tab != _EditorTab.pangkas) _straightenOpen = false;
         }),
@@ -1007,7 +1209,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            border: selected ? Border.all(color: Colors.white70, width: 1.2) : null,
+            border: selected
+                ? Border.all(color: Colors.white70, width: 1.2)
+                : null,
             color: selected ? const Color(0xFF1A1226) : Colors.transparent,
           ),
           child: Text(
@@ -1024,14 +1228,17 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          tabPill(_EditorTab.pangkas, 'Pangkas'),
-          tabPill(_EditorTab.sesuaikan, 'Sesuaikan'),
-          tabPill(_EditorTab.filter, 'Filter'),
-          tabPill(_EditorTab.markup, 'Markup'),
-        ],
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            tabPill(_EditorTab.pangkas, 'Pangkas'),
+            tabPill(_EditorTab.sesuaikan, 'Sesuaikan'),
+            tabPill(_EditorTab.filter, 'Filter'),
+            tabPill(_EditorTab.mask, 'Mask'),
+            tabPill(_EditorTab.markup, 'Markup'),
+          ],
+        ),
       ),
     );
   }
@@ -1061,9 +1268,7 @@ class _TonalIconPill extends StatelessWidget {
           width: 44,
           height: 40,
           decoration: BoxDecoration(
-            color: active
-                ? const Color(0xFF4D3477)
-                : const Color(0xFF261B38),
+            color: active ? const Color(0xFF4D3477) : const Color(0xFF261B38),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Icon(icon, color: Colors.white, size: 21),
@@ -1172,7 +1377,10 @@ class _CropOverlayPainter extends CustomPainter {
       ..fillType = PathFillType.evenOdd;
     canvas.drawPath(
       outer,
-      Paint()..color = showHandles ? const Color(0x99000000) : const Color(0xF0000000),
+      Paint()
+        ..color = showHandles
+            ? const Color(0x99000000)
+            : const Color(0xF0000000),
     );
 
     if (!showHandles) return;
@@ -1193,8 +1401,16 @@ class _CropOverlayPainter extends CustomPainter {
       for (var i = 1; i <= 2; i++) {
         final x = cropRect.left + cropRect.width * i / 3;
         final y = cropRect.top + cropRect.height * i / 3;
-        canvas.drawLine(Offset(x, cropRect.top), Offset(x, cropRect.bottom), gp);
-        canvas.drawLine(Offset(cropRect.left, y), Offset(cropRect.right, y), gp);
+        canvas.drawLine(
+          Offset(x, cropRect.top),
+          Offset(x, cropRect.bottom),
+          gp,
+        );
+        canvas.drawLine(
+          Offset(cropRect.left, y),
+          Offset(cropRect.right, y),
+          gp,
+        );
       }
     }
 
@@ -1207,17 +1423,49 @@ class _CropOverlayPainter extends CustomPainter {
     const arm = 22.0;
 
     // Top-left
-    canvas.drawLine(cropRect.topLeft, cropRect.topLeft + const Offset(arm, 0), hp);
-    canvas.drawLine(cropRect.topLeft, cropRect.topLeft + const Offset(0, arm), hp);
+    canvas.drawLine(
+      cropRect.topLeft,
+      cropRect.topLeft + const Offset(arm, 0),
+      hp,
+    );
+    canvas.drawLine(
+      cropRect.topLeft,
+      cropRect.topLeft + const Offset(0, arm),
+      hp,
+    );
     // Top-right
-    canvas.drawLine(cropRect.topRight, cropRect.topRight + const Offset(-arm, 0), hp);
-    canvas.drawLine(cropRect.topRight, cropRect.topRight + const Offset(0, arm), hp);
+    canvas.drawLine(
+      cropRect.topRight,
+      cropRect.topRight + const Offset(-arm, 0),
+      hp,
+    );
+    canvas.drawLine(
+      cropRect.topRight,
+      cropRect.topRight + const Offset(0, arm),
+      hp,
+    );
     // Bottom-left
-    canvas.drawLine(cropRect.bottomLeft, cropRect.bottomLeft + const Offset(arm, 0), hp);
-    canvas.drawLine(cropRect.bottomLeft, cropRect.bottomLeft + const Offset(0, -arm), hp);
+    canvas.drawLine(
+      cropRect.bottomLeft,
+      cropRect.bottomLeft + const Offset(arm, 0),
+      hp,
+    );
+    canvas.drawLine(
+      cropRect.bottomLeft,
+      cropRect.bottomLeft + const Offset(0, -arm),
+      hp,
+    );
     // Bottom-right
-    canvas.drawLine(cropRect.bottomRight, cropRect.bottomRight + const Offset(-arm, 0), hp);
-    canvas.drawLine(cropRect.bottomRight, cropRect.bottomRight + const Offset(0, -arm), hp);
+    canvas.drawLine(
+      cropRect.bottomRight,
+      cropRect.bottomRight + const Offset(-arm, 0),
+      hp,
+    );
+    canvas.drawLine(
+      cropRect.bottomRight,
+      cropRect.bottomRight + const Offset(0, -arm),
+      hp,
+    );
   }
 
   @override
@@ -1271,9 +1519,9 @@ class _MarkupPainter extends CustomPainter {
 
       final path = Path();
       Offset pt(int i) => Offset(
-            cropRect.left + st.points[i].dx * cropRect.width,
-            cropRect.top + st.points[i].dy * cropRect.height,
-          );
+        cropRect.left + st.points[i].dx * cropRect.width,
+        cropRect.top + st.points[i].dy * cropRect.height,
+      );
       final first = pt(0);
       path.moveTo(first.dx, first.dy);
       for (var i = 1; i < st.points.length - 1; i++) {

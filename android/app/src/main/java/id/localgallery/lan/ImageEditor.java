@@ -167,6 +167,37 @@ final class ImageEditor {
       canvas.drawBitmap(geo, new Rect(sx, sy, sx + sw, sy + sh), new Rect(0, 0, cw, ch), imgPaint);
       geo.recycle();
       geo = null;
+      // Each feathered adjustment is sampled from the globally corrected base.
+      Object masks = args.get("masks");
+      if (masks instanceof List<?> && !((List<?>) masks).isEmpty()) {
+        Bitmap original = out.copy(Bitmap.Config.ARGB_8888, false);
+        try {
+          for (Object entry : (List<?>) masks) {
+            Map<?,?> mask = (Map<?,?>) entry;
+            float x = cw * ((Number) mask.get("x")).floatValue();
+            float y = ch * ((Number) mask.get("y")).floatValue();
+            float radius = Math.min(cw,ch) * ((Number) mask.get("radius")).floatValue();
+            List<?> matrix = (List<?>) mask.get("matrix");
+            float[] values = new float[20];
+            for (int i=0; i<20; i++) values[i]=((Number)matrix.get(i)).floatValue();
+            Paint local = new Paint();
+            local.setColorFilter(new ColorMatrixColorFilter(values));
+            Paint feather = new Paint();
+            feather.setShader(new RadialGradient(x,y,radius,
+                new int[]{Color.WHITE,Color.WHITE,Color.TRANSPARENT},
+                new float[]{0f,.55f,1f},Shader.TileMode.CLAMP));
+            feather.setBlendMode(android.graphics.BlendMode.DST_IN);
+            int layer = canvas.saveLayer(x-radius,y-radius,x+radius,y+radius,null);
+            canvas.clipRect(x-radius,y-radius,x+radius,y+radius);
+            canvas.drawBitmap(original,0,0,local);
+            canvas.drawRect(0,0,cw,ch,feather);
+            canvas.restoreToCount(layer);
+          }
+        } finally {
+          original.recycle();
+        }
+      }
+
 
       double vignette = Math.max(0.0, Math.min(1.0, asDouble(args.get("vignette"), 0.0)));
       if (vignette > 0.01) {

@@ -258,6 +258,17 @@ void main() {
       expect(find.byType(CookiePetalTile), findsNWidgets(3));
       expect(find.text('Share Live'), findsOneWidget);
 
+      expect(find.text('Foto'), findsNothing);
+      settings.setNavLabels(true);
+      settings.setStyle(VisualStyle.glass);
+      await tester.pumpAndSettle();
+      expect(find.text('Foto'), findsOneWidget);
+      final restored = await AppSettings.load();
+      expect(restored.navLabels, isTrue);
+      expect(restored.style, VisualStyle.glass);
+      settings.setNavLabels(false);
+      await tester.pumpAndSettle();
+
       // Select & Move folder.
       final firstTile = find.byType(CookiePetalTile).first;
       await tester.longPress(firstTile);
@@ -282,7 +293,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Foto tab filters images only (2 items).
-      await tester.tap(find.text('Foto'));
+      await tester.tap(find.bySemanticsLabel('Foto'));
       await tester.pumpAndSettle();
       expect(find.byType(CookiePetalTile), findsNWidgets(2));
 
@@ -292,12 +303,12 @@ void main() {
       expect(find.byType(CookiePetalTile), findsOneWidget);
 
       // Album tab.
-      await tester.tap(find.text('Album'));
+      await tester.tap(find.bySemanticsLabel('Album'));
       await tester.pumpAndSettle();
       expect(find.text('Camera · 2'), findsOneWidget);
 
       // Back to Galeri.
-      await tester.tap(find.text('Galeri'));
+      await tester.tap(find.bySemanticsLabel('Galeri'));
       await tester.pumpAndSettle();
       expect(find.byType(CookiePetalTile), findsNWidgets(3));
 
@@ -349,12 +360,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MediaViewerScreen), findsOneWidget);
 
+      await tester.drag(find.byType(InteractiveViewer), const Offset(0, -140));
+      await tester.pumpAndSettle();
+      expect(find.byType(DraggableScrollableSheet), findsOneWidget);
+      expect(find.text('Buka lokasi di peta'), findsOneWidget);
+      Navigator.pop(tester.element(find.byType(DraggableScrollableSheet)));
+      await tester.pumpAndSettle();
+
       // Edit -> PhotoEditorScreen -> Rotate -> Markup draw -> Save copy.
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       expect(find.byType(PhotoEditorScreen), findsOneWidget);
 
       await tester.tap(find.byTooltip('Putar 90°'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mask'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tambah'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Markup'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Markup'));
       await tester.pumpAndSettle();
@@ -373,6 +397,9 @@ void main() {
       expect(find.byType(PhotoEditorScreen), findsNothing);
       expect(backend.lastSavedPayload, isNotNull);
       expect(backend.lastSavedPayload!['rotateTurns'], 1);
+      final masks = backend.lastSavedPayload!['masks'] as List;
+      expect(masks.length, 2);
+      expect(masks.first['matrix'], hasLength(20));
       final strokes = backend.lastSavedPayload!['strokes'] as List<dynamic>;
       expect(strokes.length, 1);
       expect((strokes.first as Map<String, dynamic>)['points'], isNotEmpty);
@@ -400,6 +427,9 @@ void main() {
     expect(find.text('Pengaturan'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Mode jaringan'), 300);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Mode jaringan'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mode jaringan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hotspot HP saja'));
@@ -407,6 +437,9 @@ void main() {
     expect(settings.networkMode, ShareNetworkMode.hotspot);
 
     await tester.scrollUntilVisible(find.text('Suka menggunakan Gapix?'), 300);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Suka menggunakan Gapix?'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Suka menggunakan Gapix?'));
     await tester.pump();
     expect(backend.openedUrls, contains(kRepoUrl));

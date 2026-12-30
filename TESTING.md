@@ -1,3 +1,9 @@
+# Pemeriksaan Gapix 3.5.0
+
+- Analisis Dart dan tujuh tes Flutter lulus. Tes mencakup preferensi label dan tema, perpindahan tab, gestur detail, serta data dua mask bersama rotasi dan markup.
+- Editor Java dikompilasi dengan Android SDK 36. Bundle dashboard lolos pemeriksaan sintaks Node.
+- Pengujian perangkat masih diperlukan. Periksa foto dengan beberapa mask yang tumpang tindih, simpan lalu bandingkan dengan pratinjau. Uji video vertikal dan horizontal dengan dan tanpa suara, periksa titik awal keyframe, sinkronisasi audio, orientasi, serta berkas asli.
+
 # Pemeriksaan Gapix 3.0
 
 ## Diuji dalam pengembangan

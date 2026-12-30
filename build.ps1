@@ -8,7 +8,7 @@ $env:Path = "C:\src\flutter\bin;$env:ANDROID_HOME\platform-tools;$env:USERPROFIL
 Write-Output "=== 1. Bundle Web Dashboard (M3 Expressive) ==="
 Push-Location 'web'
 if (-not (Test-Path 'node_modules\.bin\esbuild.cmd')) { & npm ci }
-& 'node_modules\.bin\esbuild.cmd' web.jsx --bundle --minify --loader:.css=text --legal-comments=inline --outfile=assets/app.js
+& 'node_modules\.bin\esbuild.cmd' web.jsx --bundle --minify --loader:.css=text --loader:.png=dataurl --legal-comments=inline --outfile=assets/app.js
 if ($LASTEXITCODE -ne 0) { throw "esbuild failed" }
 $lics = @('node_modules\react\LICENSE','node_modules\react-dom\LICENSE','node_modules\scheduler\LICENSE','node_modules\lucide-react\LICENSE')
 ($lics | ForEach-Object { Get-Content $_ -Raw }) -join "`n" | Set-Content -Path 'assets\Web-LICENSE.txt' -Encoding UTF8
@@ -30,7 +30,7 @@ Write-Output "=== 4. Build Signed Release APK ==="
 if ($LASTEXITCODE -ne 0) { throw "flutter build apk failed" }
 
 $apk = 'build\app\outputs\flutter-apk\app-release.apk'
-$dest = 'Gapix-3.4.0.apk'
+$dest = 'Gapix-3.5.0.apk'
 Copy-Item $apk $dest -Force
 Write-Output "APK ready: $dest"
 Get-FileHash $dest -Algorithm SHA256

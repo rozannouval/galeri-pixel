@@ -25,7 +25,8 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   AppPermissions _perms = const AppPermissions();
   AppInfo _info = const AppInfo();
 
@@ -81,9 +82,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshPerms();
-    widget.backend.appInfo().then((v) {
-      if (mounted) setState(() => _info = v);
-    }).catchError((_) {});
+    widget.backend
+        .appInfo()
+        .then((v) {
+          if (mounted) setState(() => _info = v);
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -128,7 +132,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
             for (final o in options)
               ListTile(
                 title: Text(o.$2),
-                trailing: o.$1 == current ? const Icon(Icons.check_rounded) : null,
+                trailing: o.$1 == current
+                    ? const Icon(Icons.check_rounded)
+                    : null,
                 onTap: () => Navigator.pop(ctx, o.$1),
               ),
             const SizedBox(height: 8),
@@ -199,7 +205,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   }
 
   Future<void> _editPort() async {
-    final controller = TextEditingController(text: s.port == 0 ? '' : '${s.port}');
+    final controller = TextEditingController(
+      text: s.port == 0 ? '' : '${s.port}',
+    );
     String? error;
     final result = await showDialog<int>(
       context: context,
@@ -254,15 +262,26 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     if (result != null) s.setPort(result);
   }
 
-  Future<void> _confirm(String title, String body, String action, VoidCallback onYes) async {
+  Future<void> _confirm(
+    String title,
+    String body,
+    String action,
+    VoidCallback onYes,
+  ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
         ],
       ),
     );
@@ -290,20 +309,56 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     child: SegmentedButton<ThemeMode>(
                       showSelectedIcon: false,
                       segments: const [
-                        ButtonSegment(value: ThemeMode.system, label: Text('Sistem')),
-                        ButtonSegment(value: ThemeMode.light, label: Text('Terang')),
-                        ButtonSegment(value: ThemeMode.dark, label: Text('Gelap')),
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          label: Text('Sistem'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          label: Text('Terang'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          label: Text('Gelap'),
+                        ),
                       ],
                       selected: {s.themeMode},
                       onSelectionChanged: (v) => s.setThemeMode(v.first),
                     ),
                   ),
-                  SwitchListTile(
-                    title: const Text('Warna dinamis'),
-                    subtitle: const Text('Ikuti warna wallpaper (Android 12 ke atas)'),
-                    value: s.dynamicColor,
-                    onChanged: s.setDynamicColor,
+                  _Block(
+                    title: 'Gaya tampilan',
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final style in VisualStyle.values)
+                          ChoiceChip(
+                            label: Text(switch (style) {
+                              VisualStyle.expressive => 'Expressive',
+                              VisualStyle.glass => 'Liquid Glass',
+                              VisualStyle.forest => 'Hutan',
+                            }),
+                            selected: s.style == style,
+                            onSelected: (_) => s.setStyle(style),
+                          ),
+                      ],
+                    ),
                   ),
+                  SwitchListTile(
+                    title: const Text('Label navigasi bawah'),
+                    subtitle: const Text('Tampilkan nama di bawah ikon'),
+                    value: s.navLabels,
+                    onChanged: s.setNavLabels,
+                  ),
+                  if (s.style == VisualStyle.expressive)
+                    SwitchListTile(
+                      title: const Text('Warna dinamis'),
+                      subtitle: const Text(
+                        'Ikuti warna wallpaper (Android 12 ke atas)',
+                      ),
+                      value: s.dynamicColor,
+                      onChanged: s.setDynamicColor,
+                    ),
                   _Block(
                     title: 'Ukuran grid foto',
                     child: SegmentedButton<GridSize>(
@@ -332,18 +387,18 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     subtitle: Text(s.sort.label),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
-                      final v = await _pick<SortMode>(
-                        'Urutan',
-                        [for (final o in SortMode.values) (o, o.label)],
-                        s.sort,
-                      );
+                      final v = await _pick<SortMode>('Urutan', [
+                        for (final o in SortMode.values) (o, o.label),
+                      ], s.sort);
                       if (v != null) s.setSort(v);
                     },
                   ),
                   ListTile(
                     title: const Text('Pengelompokan tanggal'),
                     subtitle: Text(
-                      s.sort.byDate ? s.group.label : '${s.group.label} (hanya untuk urutan tanggal)',
+                      s.sort.byDate
+                          ? s.group.label
+                          : '${s.group.label} (hanya untuk urutan tanggal)',
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
@@ -357,16 +412,18 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   ),
                   ListTile(
                     title: const Text('Favorit'),
-                    subtitle: Text('${s.favorites.length} item · tersimpan di aplikasi ini'),
+                    subtitle: Text(
+                      '${s.favorites.length} item · tersimpan di aplikasi ini',
+                    ),
                     trailing: TextButton(
                       onPressed: s.favorites.isEmpty
                           ? null
                           : () => _confirm(
-                                'Hapus semua favorit?',
-                                'Foto dan video tidak dihapus, hanya tanda favoritnya.',
-                                'Hapus tanda',
-                                s.clearFavorites,
-                              ),
+                              'Hapus semua favorit?',
+                              'Foto dan video tidak dihapus, hanya tanda favoritnya.',
+                              'Hapus tanda',
+                              s.clearFavorites,
+                            ),
                       child: const Text('Kosongkan'),
                     ),
                   ),
@@ -398,11 +455,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     subtitle: Text(s.networkMode.label),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
-                      final v = await _pick<ShareNetworkMode>(
-                        'Mode jaringan',
-                        [for (final m in ShareNetworkMode.values) (m, m.label)],
-                        s.networkMode,
-                      );
+                      final v = await _pick<ShareNetworkMode>('Mode jaringan', [
+                        for (final m in ShareNetworkMode.values) (m, m.label),
+                      ], s.networkMode);
                       if (v != null) s.setNetworkMode(v);
                     },
                   ),
@@ -424,7 +479,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   ListTile(
                     leading: const Icon(Icons.settings_ethernet_rounded),
                     title: const Text('Port'),
-                    subtitle: Text(s.port == 0 ? 'Otomatis (80, lalu 2026)' : '${s.port}'),
+                    subtitle: Text(
+                      s.port == 0 ? 'Otomatis (80, lalu 2026)' : '${s.port}',
+                    ),
                     trailing: const Icon(Icons.edit_outlined),
                     onTap: _editPort,
                   ),
@@ -434,17 +491,18 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     subtitle: Text(_minutesLabel(s.sessionMinutes)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
-                      final v = await _pick<int>(
-                        'Durasi sesi',
-                        [for (final m in const [30, 60, 120, 240, 480]) (m, _minutesLabel(m))],
-                        s.sessionMinutes,
-                      );
+                      final v = await _pick<int>('Durasi sesi', [
+                        for (final m in const [30, 60, 120, 240, 480])
+                          (m, _minutesLabel(m)),
+                      ], s.sessionMinutes);
                       if (v != null) s.setSessionMinutes(v);
                     },
                   ),
                   SwitchListTile(
                     title: const Text('Mode kelola sebagai bawaan'),
-                    subtitle: const Text('Izinkan unggah, salin, pindah, dan hapus dari browser'),
+                    subtitle: const Text(
+                      'Izinkan unggah, salin, pindah, dan hapus dari browser',
+                    ),
                     value: s.manageDefault,
                     onChanged: s.setManageDefault,
                   ),
@@ -467,24 +525,29 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     status: !_perms.allowed
                         ? 'Ditolak'
                         : _perms.full
-                            ? 'Akses penuh'
-                            : 'Akses terbatas',
+                        ? 'Akses penuh'
+                        : 'Akses terbatas',
                     granted: _perms.full,
-                    onTap: () => widget.backend.requestPermission(kind: 'media'),
+                    onTap: () =>
+                        widget.backend.requestPermission(kind: 'media'),
                   ),
                   _PermissionTile(
                     icon: Icons.place_outlined,
                     title: 'Lokasi foto (GPS di detail)',
                     status: _perms.location ? 'Diizinkan' : 'Belum diizinkan',
                     granted: _perms.location,
-                    onTap: () => widget.backend.requestPermission(kind: 'location'),
+                    onTap: () =>
+                        widget.backend.requestPermission(kind: 'location'),
                   ),
                   _PermissionTile(
                     icon: Icons.notifications_outlined,
                     title: 'Notifikasi sesi Wi-Fi',
-                    status: _perms.notifications ? 'Diizinkan' : 'Belum diizinkan',
+                    status: _perms.notifications
+                        ? 'Diizinkan'
+                        : 'Belum diizinkan',
                     granted: _perms.notifications,
-                    onTap: () => widget.backend.requestPermission(kind: 'notifications'),
+                    onTap: () =>
+                        widget.backend.requestPermission(kind: 'notifications'),
                   ),
                 ],
               ),
@@ -499,7 +562,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                       PaintingBinding.instance.imageCache.clear();
                       PaintingBinding.instance.imageCache.clearLiveImages();
                       final freed = await widget.backend.clearCache();
-                      _toast('Cache dibersihkan (${(freed / 1048576).toStringAsFixed(1)} MB).');
+                      _toast(
+                        'Cache dibersihkan (${(freed / 1048576).toStringAsFixed(1)} MB).',
+                      );
                     },
                   ),
                 ],
@@ -592,12 +657,16 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     onTap: () => showLicensePage(
                       context: context,
                       applicationName: 'Gapix',
-                      applicationVersion:
-                          _info.version.isEmpty ? kAppVersion : _info.version,
+                      applicationVersion: _info.version.isEmpty
+                          ? kAppVersion
+                          : _info.version,
                     ),
                   ),
                   ListTile(
-                    leading: Icon(Icons.restart_alt_rounded, color: scheme.error),
+                    leading: Icon(
+                      Icons.restart_alt_rounded,
+                      color: scheme.error,
+                    ),
                     title: Text(
                       'Atur ulang pengaturan',
                       style: TextStyle(color: scheme.error),
@@ -641,7 +710,8 @@ class _Section extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
             child: Text(
               title,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: scheme.primary),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: scheme.primary),
             ),
           ),
           Material(

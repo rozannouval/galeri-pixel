@@ -103,13 +103,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _startTimer;
 
   // Per-tab filter/row caches so selection toggles never recompute thousands of items.
-  final Map<_GalleryTab, (int, String, String, int, _Filtered)> _filterCache = {};
-  final Map<_GalleryTab, (int, String, String, int, int, List<GalleryRow>)> _rowCache = {};
+  final Map<_GalleryTab, (int, String, String, int, _Filtered)> _filterCache =
+      {};
+  final Map<_GalleryTab, (int, String, String, int, int, List<GalleryRow>)>
+  _rowCache = {};
 
   bool get _isAlbumOverview => _tab == _GalleryTab.album && _album.isEmpty;
 
-  bool get _canSwipeTabs =>
-      _picked.isEmpty && !_searching && _album.isEmpty;
+  bool get _canSwipeTabs => _picked.isEmpty && !_searching && _album.isEmpty;
 
   @override
   void initState() {
@@ -240,7 +241,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _showChrome();
   }
 
-  void _navigate(_GalleryTab tab, {String album = '', bool animatePage = true}) {
+  void _navigate(
+    _GalleryTab tab, {
+    String album = '',
+    bool animatePage = true,
+  }) {
     final switchingTab = _tab != tab;
     setState(() {
       _picked.clear();
@@ -255,8 +260,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (animatePage) {
         _pageController.animateToPage(
           tab.index,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeInOutCubicEmphasized,
+          duration: Duration(
+            milliseconds:
+                290 +
+                (tab.index - (_pageController.page ?? 0)).abs().round() * 45,
+          ),
+          curve: Curves.easeInOutCubic,
         );
       } else {
         _pageController.jumpToPage(tab.index);
@@ -294,7 +303,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         setState(() => _chromeVisible = true);
       }
     } else if (notification is UserScrollNotification) {
-      if (notification.direction == ScrollDirection.forward && !_chromeVisible) {
+      if (notification.direction == ScrollDirection.forward &&
+          !_chromeVisible) {
         setState(() => _chromeVisible = true);
       }
     }
@@ -395,7 +405,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       case SortMode.terlama:
         items.sort((a, b) => a.dateMs.compareTo(b.dateMs));
       case SortMode.nama:
-        items.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        items.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
       case SortMode.terbesar:
         items.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
     }
@@ -442,10 +454,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (isAlbumOverview) {
       for (var i = 0; i < f.albums.length; i += cols) {
         final end = i + cols > f.albums.length ? f.albums.length : i + cols;
-        rows.add(GalleryRow.album(
-          indices: List<int>.generate(end - i, (j) => i + j),
-          dateMs: f.albums[i].cover.dateMs,
-        ));
+        rows.add(
+          GalleryRow.album(
+            indices: List<int>.generate(end - i, (j) => i + j),
+            dateMs: f.albums[i].cover.dateMs,
+          ),
+        );
       }
     } else {
       final grouped = s.sort.byDate && s.group != GroupMode.tanpa;
@@ -473,11 +487,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             flush();
             currentKey = k;
             currentIds = <String>[];
-            rows.add(GalleryRow.header(
-              label: fmt.format(d),
-              ids: currentIds,
-              dateMs: item.dateMs,
-            ));
+            rows.add(
+              GalleryRow.header(
+                label: fmt.format(d),
+                ids: currentIds,
+                dateMs: item.dateMs,
+              ),
+            );
           }
           currentIds.add(item.id);
         }
@@ -524,7 +540,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context,
       folders: _folderOptions(),
       itemCount: ids.length,
-      currentFolder: _album.isNotEmpty && _album != _favoritesAlbum ? _album : null,
+      currentFolder: _album.isNotEmpty && _album != _favoritesAlbum
+          ? _album
+          : null,
     );
     if (dest == null || !mounted) return;
     try {
@@ -645,8 +663,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 plannedAddress: s.networkMode == ShareNetworkMode.hotspot
                     ? 'Alamat IP Hotspot'
                     : s.mdns
-                        ? 'http://${s.hostName}.local'
-                        : 'Alamat IP (mDNS dimatikan)',
+                    ? 'http://${s.hostName}.local'
+                    : 'Alamat IP (mDNS dimatikan)',
                 onEditChanged: (v) {
                   setState(() => _editMode = v);
                   setModalState(() {});
@@ -721,13 +739,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final topPad = media.padding.top;
     final bottomPad = media.padding.bottom;
     final activeFiltered = _filterFor(_tab);
-    final allSelected = activeFiltered.items.isNotEmpty &&
+    final allSelected =
+        activeFiltered.items.isNotEmpty &&
         _picked.length == activeFiltered.items.length;
     final chromeShown =
         _chromeVisible || _picked.isNotEmpty || _searching || _isAlbumOverview;
 
     return PopScope(
-      canPop: _picked.isEmpty &&
+      canPop:
+          _picked.isEmpty &&
           !_searching &&
           _album.isEmpty &&
           _tab == _GalleryTab.galeri,
@@ -791,14 +811,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   activeFiltered.items,
                                   allSelected,
                                 ),
-                                if (_update != null && _picked.isEmpty && !_searching)
+                                if (_update != null &&
+                                    _picked.isEmpty &&
+                                    !_searching)
                                   _buildUpdateBanner(scheme, _update!),
                                 if (!_full && !_busy)
                                   Padding(
-                                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      0,
+                                      12,
+                                      8,
+                                    ),
                                     child: FilledButton.tonalIcon(
-                                      onPressed: widget.backend.requestPermission,
-                                      icon: const Icon(Icons.photo_library_outlined),
+                                      onPressed:
+                                          widget.backend.requestPermission,
+                                      icon: const Icon(
+                                        Icons.photo_library_outlined,
+                                      ),
                                       label: Text(
                                         _allowed
                                             ? 'Akses terbatas · Atur izin'
@@ -827,7 +857,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     final tab = _GalleryTab.values[pageIndex];
                                     final filtered = _filterFor(tab);
                                     final albumOverview =
-                                        tab == _GalleryTab.album && _album.isEmpty;
+                                        tab == _GalleryTab.album &&
+                                        _album.isEmpty;
                                     return GalleryList(
                                       key: ValueKey('tab-${tab.name}'),
                                       controller: _scrollControllers[pageIndex],
@@ -870,26 +901,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       left: 0,
                       right: 0,
                       bottom: bottomPad + 14,
-                      child: AnimatedSlide(
-                        offset: (chromeShown || _picked.isNotEmpty)
-                            ? Offset.zero
-                            : const Offset(0, 1.5),
-                        duration: const Duration(milliseconds: 240),
-                        curve: Curves.easeInOutCubic,
-                        child: AnimatedOpacity(
-                          opacity: (chromeShown || _picked.isNotEmpty) ? 1 : 0,
-                          duration: const Duration(milliseconds: 200),
-                          child: _picked.isNotEmpty
-                              ? Center(child: _buildSelectionBar(scheme))
-                              : FloatingNavBar(
-                                  items: _navItems,
-                                  selectedIndex: _tab.index,
-                                  pageController: _pageController,
-                                  onSelect: (i) =>
-                                      _navigate(_GalleryTab.values[i]),
-                                ),
-                        ),
-                      ),
+                      child: _picked.isNotEmpty
+                          ? Center(child: _buildSelectionBar(scheme))
+                          : FloatingNavBar(
+                              showLabels: widget.settings.navLabels,
+                              glass: widget.settings.style == VisualStyle.glass,
+                              items: _navItems,
+                              selectedIndex: _tab.index,
+                              pageController: _pageController,
+                              onSelect: (i) => _navigate(_GalleryTab.values[i]),
+                            ),
                     ),
                 ],
               ),
@@ -1014,7 +1035,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.close_rounded),
             ),
             Expanded(
-              child: Text('${_picked.length} dipilih', style: textTheme.titleLarge),
+              child: Text(
+                '${_picked.length} dipilih',
+                style: textTheme.titleLarge,
+              ),
             ),
             FilledButton.tonalIcon(
               onPressed: () {
@@ -1114,10 +1138,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(width: 2),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  _session.isOnline ? scheme.primary : scheme.tertiary,
-              foregroundColor:
-                  _session.isOnline ? scheme.onPrimary : scheme.onTertiary,
+              backgroundColor: _session.isOnline
+                  ? scheme.primary
+                  : scheme.tertiary,
+              foregroundColor: _session.isOnline
+                  ? scheme.onPrimary
+                  : scheme.onTertiary,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               minimumSize: const Size(0, 42),
             ),

@@ -33,18 +33,32 @@ class GapixApp extends StatelessWidget {
         return ListenableBuilder(
           listenable: settings,
           builder: (context, _) {
-            final useDynamic = settings.dynamicColor;
+            ColorScheme? palette(
+              Brightness brightness,
+              ColorScheme? dynamicScheme,
+            ) {
+              if (settings.style == VisualStyle.expressive) {
+                return settings.dynamicColor ? dynamicScheme : null;
+              }
+              return ColorScheme.fromSeed(
+                seedColor: settings.style == VisualStyle.glass
+                    ? const Color(0xff3275ed)
+                    : const Color(0xff197453),
+                brightness: brightness,
+              );
+            }
+
             return MaterialApp(
               title: 'Gapix',
               debugShowCheckedModeBanner: false,
               themeMode: settings.themeMode,
               theme: GapixTheme.build(
                 brightness: Brightness.light,
-                dynamicScheme: useDynamic ? lightDynamic : null,
+                dynamicScheme: palette(Brightness.light, lightDynamic),
               ),
               darkTheme: GapixTheme.build(
                 brightness: Brightness.dark,
-                dynamicScheme: useDynamic ? darkDynamic : null,
+                dynamicScheme: palette(Brightness.dark, darkDynamic),
               ),
               home: HomeScreen(
                 backend: backend,
