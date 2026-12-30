@@ -114,7 +114,9 @@ class AppSettings extends ChangeNotifier {
     appLockEnabled = _prefs.getBool(_kAppLockEnabled) ?? false;
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
     lockedIds = (_prefs.getStringList('lockedIds') ?? const []).toSet();
-    customFolders = (_prefs.getStringList('customFolders') ?? const []).toSet();
+    customFolders = List<String>.from(
+      _prefs.getStringList('customFolders') ?? const [],
+    );
     _blurred = (_prefs.getStringList('blurredPhotos') ?? const []).toSet();
   }
 
@@ -181,7 +183,7 @@ class AppSettings extends ChangeNotifier {
   late bool appLockEnabled;
   late Set<String> favorites;
   late Set<String> lockedIds;
-  late Set<String> customFolders;
+  late List<String> customFolders;
 
   T _enum<T extends Enum>(List<T> values, String key, T fallback) {
     final name = _prefs.getString(key);
@@ -230,17 +232,19 @@ class AppSettings extends ChangeNotifier {
     var normalized = path.trim();
     if (normalized.isEmpty) return;
     if (!normalized.endsWith('/')) normalized = '$normalized/';
-    if (customFolders.contains(normalized)) return;
-    customFolders = {...customFolders, normalized};
-    _prefs.setStringList('customFolders', customFolders.toList());
+    // Keep newest created/moved folder at the top so users immediately see it.
+    customFolders = [
+      normalized,
+      ...customFolders.where((f) => f != normalized),
+    ];
+    _prefs.setStringList('customFolders', customFolders);
     _changed();
   }
 
   void removeCustomFolder(String path) {
     if (!customFolders.contains(path)) return;
-    final next = {...customFolders}..remove(path);
-    customFolders = next;
-    _prefs.setStringList('customFolders', next.toList());
+    customFolders = customFolders.where((f) => f != path).toList();
+    _prefs.setStringList('customFolders', customFolders);
     _changed();
   }
 

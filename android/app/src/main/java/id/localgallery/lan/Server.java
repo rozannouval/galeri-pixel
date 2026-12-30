@@ -15,11 +15,16 @@ import java.util.zip.*;
 import org.json.*;
 
 class Server implements Runnable {
+  private static final long MAX_UPLOAD_BYTES = 1024L * 1024L * 1024L;
+  private static final int MAX_ZIP_ITEMS = 200;
+  private static final long MAX_ZIP_BYTES = 2L * 1024L * 1024L * 1024L;
+
   Context ctx;
   ContentResolver cr;
   String host, pin;
   boolean edit;
-  Set<String> hidden = Collections.emptySet();
+  volatile Set<String> hidden = Collections.emptySet();
+  volatile Set<String> favorites = Collections.emptySet();
   ServerSocket ss;
   Set<Socket> clients = ConcurrentHashMap.newKeySet();
   ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -32,14 +37,27 @@ class Server implements Runnable {
         }
       };
 
-  Server(Context c, InetAddress ip, boolean w, String p, Set<String> locked) throws Exception {
+  Server(
+      Context c,
+      InetAddress ip,
+      boolean w,
+      String p,
+      Set<String> locked,
+      Set<String> favs)
+      throws Exception {
     ctx = c;
     cr = c.getContentResolver();
     edit = w;
     pin = p;
-    hidden = locked == null ? Collections.emptySet() : new HashSet<>(locked);
+    hidden = locked == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(locked));
+    favorites = favs == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(favs));
     ss = new ServerSocket(0, 16, ip);
     host = ip.getHostAddress() + ":" + ss.getLocalPort();
+  }
+
+  void updateMeta(Set<String> locked, Set<String> favs) {
+    hidden = locked == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(locked));
+    favorites = favs == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(favs));
   }
 
   public void run() {
@@ -83,8 +101,10 @@ class Server implements Runnable {
   synchronized String catalogue() throws Exception {
     Map<String, Media> current = new HashMap<>();
     JSONArray arr = new JSONArray();
+    Set<String> lockedSnap = hidden;
+    Set<String> favSnap = favorites;
     for (Media a : Media.read(ctx)) {
-      if (hidden.contains(a.id)) continue;
+      if (lockedSnap.contains(a.id)) continue;
       current.put(a.id, a);
       albums.add(a.album);
       arr.put(
@@ -97,12 +117,19 @@ class Server implements Runnable {
               .put(a.album)
               .put(a.duration));
     }
+    JSONArray favArr = new JSONArray();
+    for (String fid : favSnap) {
+      if (!lockedSnap.contains(fid) && current.containsKey(fid)) {
+        favArr.put(fid);
+      }
+    }
     items = current;
     return new JSONObject()
         .put("edit", edit)
         .put("trash", android.os.Build.VERSION.SDK_INT >= 30)
         .put("rows", arr)
         .put("albums", new JSONArray(albums))
+        .put("favorites", favArr)
         .toString();
   }
 
@@ -132,7 +159,8 @@ class Server implements Runnable {
     if (mime == null
         || mime.contains("svg")
         || !(mime.startsWith("video/") || mime.startsWith("image/"))
-        || len <= 0) throw new IOException();
+        || len <= 0
+        || len > MAX_UPLOAD_BYTES) throw new IOException();
     boolean video = mime.startsWith("video/");
     Uri table =
         video
@@ -296,7 +324,10 @@ class Server implements Runnable {
         int j = l.indexOf(':');
         h.put(l.substring(0, j), l.substring(j + 1).trim());
       }
-      if (!pin.equals(h.get("X-Gapix"))
+      String reqSecret = h.get("X-Gapix");
+      if (reqSecret == null
+          || !java.security.MessageDigest.isEqual(
+              pin.getBytes(UTF_8), reqSecret.getBytes(UTF_8))
           || !host.equals(h.get("Host"))
           || h.containsKey("Origin") && !h.get("Origin").equals("http://" + host)) {
         reply(403, "Ditolak");
@@ -336,8 +367,31 @@ class Server implements Runnable {
       }
       if (op.equals("zip")) {
         ArrayList<Media> files = new ArrayList<>();
-        for (String k : path.getQueryParameter("keys").split(","))
-          files.add(Objects.requireNonNull(items.get(k)));
+        String keysParam = path.getQueryParameter("keys");
+        if (keysParam == null || keysParam.isEmpty()) {
+          reply(400, "Daftar file kosong.");
+          return;
+        }
+        String[] keys = keysParam.split(",");
+        if (keys.length > MAX_ZIP_ITEMS) {
+          reply(400, "Maksimal " + MAX_ZIP_ITEMS + " file per ZIP.");
+          return;
+        }
+        long totalBytes = 0;
+        for (String k : keys) {
+          Media m = items.get(k);
+          if (m == null) continue;
+          totalBytes += m.size;
+          if (totalBytes > MAX_ZIP_BYTES) {
+            reply(400, "Ukuran total ZIP melebihi batas 2 GB.");
+            return;
+          }
+          files.add(m);
+        }
+        if (files.isEmpty()) {
+          reply(400, "Tidak ada file yang ditemukan.");
+          return;
+        }
         header(
             200, "application/zip", -1, "Content-Disposition: attachment; filename=Gapix.zip\r\n");
         ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(out));

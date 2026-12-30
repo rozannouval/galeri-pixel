@@ -51,6 +51,8 @@ class FakeGalleryBackend implements GalleryBackend {
   bool permNotif = false;
   String? sharedAppText;
   List<String>? lastLockedIds;
+  List<String>? lastFavoriteIds;
+  final List<bool> secureScreenEvents = [];
 
   @override
   Future<GallerySnapshot> read() async => GallerySnapshot(
@@ -115,6 +117,7 @@ class FakeGalleryBackend implements GalleryBackend {
     bool mdns = true,
     String networkMode = 'otomatis',
     List<String> lockedIds = const [],
+    List<String> favoriteIds = const [],
   }) async {
     lastStart = start;
     lastEdit = edit;
@@ -123,6 +126,7 @@ class FakeGalleryBackend implements GalleryBackend {
     lastMinutes = minutes;
     lastNetworkMode = networkMode;
     lastLockedIds = List.of(lockedIds);
+    lastFavoriteIds = List.of(favoriteIds);
     currentSession = start
         ? ShareSession(
             url: networkMode == 'hotspot'
@@ -135,6 +139,25 @@ class FakeGalleryBackend implements GalleryBackend {
             mode: networkMode == 'hotspot' ? 'hotspot' : 'wifi',
           )
         : const ShareSession();
+  }
+
+  @override
+  Future<void> syncSessionMeta({
+    required List<String> lockedIds,
+    required List<String> favoriteIds,
+  }) async {
+    lastLockedIds = List.of(lockedIds);
+    lastFavoriteIds = List.of(favoriteIds);
+  }
+
+  @override
+  Future<void> setSecureScreen(bool enabled) async {
+    secureScreenEvents.add(enabled);
+  }
+
+  @override
+  Future<void> purgeMotionCache(List<String> ids) async {
+    actions.add('purge:${ids.join(",")}');
   }
 
   @override
@@ -453,12 +476,14 @@ void main() {
     expect(find.text('Gapix Terkunci'), findsOneWidget);
     expect(find.text('Buka Kunci'), findsOneWidget);
     expect(backend.actions, contains('auth:Buka Gapix'));
+    expect(backend.secureScreenEvents, contains(true));
 
     // Now allow biometric unlock and tap "Buka Kunci".
     backend.authResult = true;
     await tester.tap(find.text('Buka Kunci'));
     await tester.pumpAndSettle();
     expect(find.text('Gapix Terkunci'), findsNothing);
+    expect(backend.secureScreenEvents.last, isFalse);
     expect(find.byType(FloatingNavBar), findsOneWidget);
   });
 
@@ -502,10 +527,12 @@ void main() {
           .getTopLeft(find.byType(CookiePetalTile).first)
           .dy;
       expect(tileYDuring, closeTo(tileYBefore, 0.5));
-      // Selection bar uses Liquid Glass BackdropFilter when glass theme is enabled.
+      // Selection bar uses Liquid Glass BackdropFilter in both dark and light mode.
       settings.setStyle(VisualStyle.glass);
+      settings.setThemeMode(ThemeMode.light);
       await tester.pumpAndSettle();
       expect(find.byType(BackdropFilter), findsWidgets);
+      settings.setThemeMode(ThemeMode.dark);
       settings.setStyle(VisualStyle.expressive);
       await tester.tap(find.byTooltip('Tutup pilihan'));
       await tester.pumpAndSettle();
@@ -589,18 +616,29 @@ void main() {
       expect(find.text('Favorit · 0'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
       expect(find.text('Camera · 2'), findsOneWidget);
-      // Create custom folder directly from Folder tab.
+      // Create custom folder directly from Folder tab -> appears at top right after Favorit.
       await tester.tap(find.text('Baru'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Liburan');
       await tester.tap(find.text('Buat folder'));
       await tester.pumpAndSettle();
       expect(find.text('Liburan · 0'), findsOneWidget);
+      final liburanX = tester.getTopLeft(find.text('Liburan · 0')).dx;
+      final cameraY = tester.getTopLeft(find.text('Camera · 2')).dy;
+      final liburanY = tester.getTopLeft(find.text('Liburan · 0')).dy;
+      expect(liburanY, lessThanOrEqualTo(cameraY));
+      expect(liburanX, greaterThan(0));
       // Toggle to list view and back to grid view.
       await tester.tap(find.byTooltip('Tampilan daftar'));
       await tester.pumpAndSettle();
       expect(settings.folderView, FolderViewMode.daftar);
       expect(find.text('Liburan'), findsOneWidget);
+      // Delete the empty custom folder from list view.
+      await tester.tap(find.byTooltip('Hapus folder Liburan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+      expect(find.text('Liburan'), findsNothing);
       await tester.tap(find.byTooltip('Tampilan grid'));
       await tester.pumpAndSettle();
       expect(settings.folderView, FolderViewMode.grid);
@@ -637,6 +675,7 @@ void main() {
       expect(backend.lastNetworkMode, 'hotspot');
       expect(find.text('Hotspot HP'), findsOneWidget);
       expect(find.text('Share Live aktif'), findsOneWidget);
+      expect(find.text('PIN 0429'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Hentikan Share Live'));
       await tester.pumpAndSettle();

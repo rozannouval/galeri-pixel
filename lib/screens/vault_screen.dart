@@ -28,12 +28,14 @@ class _VaultScreenState extends State<VaultScreen> {
   @override
   void initState() {
     super.initState();
+    widget.backend.setSecureScreen(true).catchError((_) {});
     widget.settings.addListener(_onSettings);
     _load();
   }
 
   @override
   void dispose() {
+    widget.backend.setSecureScreen(false).catchError((_) {});
     widget.settings.removeListener(_onSettings);
     super.dispose();
   }

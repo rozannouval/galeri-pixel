@@ -1,5 +1,5 @@
-const String kAppVersion = '4.1.0';
-const String kAppBuild = '14';
+const String kAppVersion = '4.2.0';
+const String kAppBuild = '15';
 const String kAuthorName = 'Rozan Nouval';
 const String kCopyrightLine = '© 2026 Rozan Nouval. All rights reserved.';
 const String kRepoUrl = 'https://github.com/rozannouval/galeri-pixel';
@@ -9,27 +9,20 @@ const String kLatestReleaseApi =
 /// Notes displayed once inside the "Yang Baru" bottom sheet after an update.
 const List<(String title, String body)> kWhatsNewItems = [
   (
-    'Pemutar video & menu preview lebih rapi',
-    'Replay video kini otomatis memutar ulang dengan mulus tanpa loading terus. '
-    'Tombol putar dan ±10 detik berada tepat di tengah layar. Kecepatan, ulangi video, '
-    'dan Buramkan foto dipindahkan ke menu titik tiga (⋮).',
+    'Penguatan keamanan lokal (tanpa server)',
+    'Share Live tetap praktis dengan PIN 4 digit, kini dilindungi pencabutan sesi di server saat keluar, '
+    'auto-lockout setelah 25 percobaan salah, pemeriksaan constant-time, batas ukuran upload/ZIP, '
+    'dan sinkronisasi Brankas secara langsung. Brankas & layar kunci dilindungi FLAG_SECURE.',
   ),
   (
-    'Folder Favorit permanen & buat folder baru',
-    'Folder Favorit kini selalu tampil dengan ikon hati walau masih kosong. '
-    'Buat folder baru langsung dari tab Folder, pilih tampilan Grid atau Daftar, '
-    'dan tambahkan atau pindahkan foto dengan mudah.',
+    'Folder Favorit di Web & hapus folder',
+    'Dashboard Web Share Live kini memiliki folder Favorit khusus di sidebar dan tab Folder '
+    'lengkap dengan tanda hati. Di aplikasi, folder baru tampil paling atas dan dapat dihapus '
+    'dengan mudah langsung dari kartu atau header folder.',
   ),
   (
-    'Grid Sorotan, pengelompokan & urutan lengkap',
-    'Tambahan tata letak grid Sorotan (1 foto besar di antara item kecil), '
-    'pengelompokan per hari, minggu, bulan, dan tahun, serta urutan A–Z, Z–A, '
-    'ukuran terbesar, dan ukuran terkecil.',
-  ),
-  (
-    'Navigasi, seleksi & sambutan GitHub',
-    'Navbar bawah tetap terlihat saat menggulir, bilah seleksi kini mengikuti tema '
-    '(termasuk Liquid Glass), posisi grid tidak lagi melompat saat memilih item, '
-    'logo Gapix tetap hadir di semua tab utama, dan sambutan GitHub tampil rata tengah.',
+    'Liquid Glass mode terang baru',
+    'Tampilan Liquid Glass mode terang di aplikasi dan web didesain ulang dengan efek kaca '
+    'frosted optik putih bersih, tepi hairline tajam, bayangan lembut, dan kontras teks jernih.',
   ),
 ];

@@ -1491,33 +1491,36 @@ h3 button {
 }
 .app.dark { color-scheme:dark; }
 .app.glass {
-  --wash: radial-gradient(ellipse at 12% 0%,#cdeaff,transparent 56%),linear-gradient(138deg,#f6f9ff,#e4defc);
-  --md-sys-color-surface:#edf3ff;
-  --md-sys-color-surface-container-lowest:#ffffff;
-  --md-sys-color-surface-container-low:#f3f7ff;
-  --md-sys-color-surface-container:#e9f0fd;
-  --md-sys-color-surface-container-high:#e1eaf9;
-  --md-sys-color-surface-container-highest:#d7e3f7;
-  --md-sys-color-on-surface:#142138;
-  --md-sys-color-on-surface-variant:#425673;
-  --md-sys-color-primary:#2055ac;
-  --md-sys-color-on-primary:#ffffff;
-  --md-sys-color-primary-container:#cfe3ff;
-  --md-sys-color-on-primary-container:#102e65;
-  --md-sys-color-secondary:#4a6085;
-  --md-sys-color-secondary-container:#d9e8ff;
-  --md-sys-color-on-secondary-container:#112b52;
-  --md-sys-color-tertiary:#3867c4;
-  --md-sys-color-on-tertiary:#ffffff;
-  --md-sys-color-tertiary-container:#dbe7ff;
-  --md-sys-color-on-tertiary-container:#0e2c64;
-  --md-sys-color-outline:#6a7e9e;
-  --md-sys-color-outline-variant:#c2d2eb;
-  --md-sys-color-inverse-surface:#1b2840;
-  --md-sys-color-inverse-on-surface:#edf3ff;
-  --pane: rgba(255,255,255,0.68);
-  --line: rgba(255,255,255,0.78);
-  --tint: color-mix(in srgb,var(--md-sys-color-primary) 14%,transparent);
+  --wash:
+    radial-gradient(ellipse 80% 55% at 15% -5%, rgba(255, 255, 255, 0.96), transparent 62%),
+    radial-gradient(ellipse 65% 50% at 92% 105%, rgba(214, 224, 240, 0.62), transparent 60%),
+    linear-gradient(155deg, #eef1f6 0%, #f5f7fa 48%, #e7ecf3 100%);
+  --md-sys-color-surface: #f2f4f8;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f7f9fc;
+  --md-sys-color-surface-container: #edf1f7;
+  --md-sys-color-surface-container-high: #e4eaf2;
+  --md-sys-color-surface-container-highest: #dae2ee;
+  --md-sys-color-on-surface: #0f172a;
+  --md-sys-color-on-surface-variant: #475569;
+  --md-sys-color-primary: #1d5fd6;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #dce8fc;
+  --md-sys-color-on-primary-container: #0f2f6b;
+  --md-sys-color-secondary: #475569;
+  --md-sys-color-secondary-container: #e6ecf5;
+  --md-sys-color-on-secondary-container: #1e293b;
+  --md-sys-color-tertiary: #be185d;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #fce7f3;
+  --md-sys-color-on-tertiary-container: #831843;
+  --md-sys-color-outline: #64748b;
+  --md-sys-color-outline-variant: #cbd5e1;
+  --md-sys-color-inverse-surface: #0f172a;
+  --md-sys-color-inverse-on-surface: #f8fafc;
+  --pane: rgba(255, 255, 255, 0.72);
+  --line: rgba(15, 23, 42, 0.085);
+  --tint: rgba(29, 95, 214, 0.11);
 }
 .app.glass.dark {
   --wash: radial-gradient(ellipse at 6% 0%,#193959,transparent 54%),linear-gradient(138deg,#0c1424 45%,#1b2342);
@@ -1807,11 +1810,58 @@ h3 button {
 .app main,.app .login form,.app .search,.app .status,.app nav,.app .bar {
   background:var(--pane);border:1px solid var(--line)
 }
-.glass :is(.bar,nav,.login form,.status,.dd-trigger,.search,.dialog) {
-  backdrop-filter:blur(22px) saturate(150%);
-  box-shadow:inset 0 1px #ffffff28,0 8px 22px #0b16300d;
+.app.glass :is(main,.short,.bar,nav,.login form,.status,.dd-trigger,.search,.dialog,.menu-pop) {
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.64));
+  border: 1px solid rgba(15, 23, 42, 0.085);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.03),
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 12px 30px -10px rgba(15, 23, 42, 0.09);
 }
-.glass .dialog{background:color-mix(in srgb,var(--md-sys-color-surface) 87%,transparent)}
+.app.glass.dark :is(main,.short,.bar,nav,.login form,.status,.dd-trigger,.search,.dialog,.menu-pop) {
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  background: var(--pane);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.14), 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+.app.glass .dialog {
+  background: rgba(255, 255, 255, 0.92);
+}
+.app.glass.dark .dialog {
+  background: color-mix(in srgb, var(--md-sys-color-surface) 88%, transparent);
+}
+.fav-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, var(--md-sys-color-tertiary-container), var(--md-sys-color-primary-container));
+  color: var(--md-sys-color-on-tertiary-container);
+}
+.album.fav-card > div {
+  background: linear-gradient(135deg, var(--md-sys-color-tertiary-container), var(--md-sys-color-primary-container));
+  color: var(--md-sys-color-on-tertiary-container);
+}
+.fav-dot {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 10, 24, 0.62);
+  backdrop-filter: blur(4px);
+  color: #ff85b3;
+  pointer-events: none;
+}
 .app .search {height:48px;min-width:0}
 .app .heading h1{font-weight:650;letter-spacing:-.8px}
 .app .short .selected {background:var(--tint)}

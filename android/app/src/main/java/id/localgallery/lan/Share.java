@@ -21,7 +21,15 @@ public class Share extends Service {
   static volatile String status = "", pin;
   static volatile String mode = "";
   static volatile boolean writable;
+  static volatile Server activeServer;
   Server server;
+
+  static void syncMeta(Set<String> locked, Set<String> favorites) {
+    Server s = activeServer;
+    if (s != null) {
+      s.updateMeta(locked, favorites);
+    }
+  }
   boolean starting;
   volatile boolean closed;
   volatile javax.jmdns.JmDNS dns;
@@ -205,6 +213,9 @@ public class Share extends Service {
                 ArrayList<String> lockedList = i.getStringArrayListExtra("locked");
                 Set<String> lockedSet =
                     lockedList == null ? Collections.emptySet() : new HashSet<>(lockedList);
+                ArrayList<String> favList = i.getStringArrayListExtra("favorites");
+                Set<String> favSet =
+                    favList == null ? Collections.emptySet() : new HashSet<>(favList);
                 InetAddress bindIp = ip;
                 Server created =
                     new Server(
@@ -212,7 +223,8 @@ public class Share extends Service {
                         InetAddress.getByName("127.0.0.1"),
                         writable,
                         Long.toString(secret),
-                        lockedSet);
+                        lockedSet,
+                        favSet);
                 int port;
                 synchronized (Share.class) {
                   if (closed) {
@@ -239,6 +251,7 @@ public class Share extends Service {
                         return;
                       }
                       server = created;
+                      activeServer = created;
                       mode = finalMode;
                       direct = "http://" + bindIp.getHostAddress() + suffix;
                       status = useMdns ? "http://" + hostName + ".local" + suffix : direct;
@@ -281,6 +294,7 @@ public class Share extends Service {
     if (lock != null && lock.isHeld()) lock.release();
     direct = "";
     mode = "";
+    activeServer = null;
     handler.removeCallbacks(endSession);
     if (server != null) {
       server.close();

@@ -93,7 +93,14 @@ class UpdateChecker {
 
       final data = jsonDecode(body) as Map<String, dynamic>;
       final tag = (data['tag_name'] as String?) ?? '';
-      final url = (data['html_url'] as String?) ?? '$kRepoUrl/releases';
+      final rawUrl = (data['html_url'] as String?) ?? '';
+      final parsed = Uri.tryParse(rawUrl);
+      final safeUrl = (parsed != null &&
+              parsed.scheme == 'https' &&
+              parsed.host.toLowerCase() == 'github.com' &&
+              parsed.path.toLowerCase().startsWith('/rozannouval/galeri-pixel/'))
+          ? rawUrl
+          : '$kRepoUrl/releases';
       final notes = (data['body'] as String?) ?? '';
       if (tag.isEmpty) return null;
 
@@ -103,7 +110,7 @@ class UpdateChecker {
       return UpdateInfo(
         tag: tag,
         version: tag.replaceFirst(RegExp(r'^[vV]'), ''),
-        url: url,
+        url: safeUrl,
         notes: notes,
       );
     } on Object {

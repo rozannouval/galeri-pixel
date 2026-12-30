@@ -154,6 +154,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onSettings() {
+    if (_session.isOnline) {
+      widget.backend
+          .syncSessionMeta(
+            lockedIds: s.lockedIds.toList(),
+            favoriteIds: s.favorites.toList(),
+          )
+          .catchError((_) {});
+    }
     if (mounted) setState(() {});
   }
 
@@ -417,23 +425,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       items.add(item);
     }
 
-    if (isAlbumOverview) {
-      for (final folder in s.customFolders) {
-        if (!albumMap.containsKey(folder)) {
-          final name = _albumDisplayName(folder);
-          if (q.isEmpty || '$name $folder'.toLowerCase().contains(q)) {
-            albumMap[folder] = AlbumGroup(
-              path: folder,
-              name: name,
-              cover: null,
-              count: 0,
-              isCustom: true,
-            );
-          }
-        }
-      }
-    }
-
     switch (s.sort) {
       case SortMode.terbaru:
         break;
@@ -462,7 +453,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           count: favCount,
           isFavorite: true,
         ),
-      ...albumMap.values,
+      if (isAlbumOverview) ...[
+        for (final folder in s.customFolders)
+          if (albumMap.containsKey(folder))
+            AlbumGroup(
+              path: folder,
+              name: albumMap[folder]!.name,
+              cover: albumMap[folder]!.cover,
+              count: albumMap[folder]!.count,
+              isCustom: true,
+            )
+          else if (q.isEmpty ||
+              '${_albumDisplayName(folder)} $folder'
+                  .toLowerCase()
+                  .contains(q))
+            AlbumGroup(
+              path: folder,
+              name: _albumDisplayName(folder),
+              cover: null,
+              count: 0,
+              isCustom: true,
+            ),
+        for (final entry in albumMap.entries)
+          if (!s.customFolders.contains(entry.key)) entry.value,
+      ],
     ];
 
     final result = (items: items, albums: groups);
@@ -848,6 +862,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       if (done) {
         s.setFavorites(ids, false);
+        widget.backend.purgeMotionCache(ids).catchError((_) {});
         setState(() => _picked.clear());
         await _loadMedia();
         _showMessage(trash ? 'Dipindahkan ke sampah.' : 'Dihapus.');
@@ -868,6 +883,73 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _picked.clear());
   }
 
+  Future<void> _deleteFolder(AlbumGroup group) async {
+    if (group.isFavorite) return;
+    final folderIds = _all
+        .where((m) => m.album == group.path)
+        .map((m) => m.id)
+        .toList();
+    final trash = _sdkInt >= 30;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.delete_outline_rounded),
+        title: Text('Hapus folder "${group.name}"?'),
+        content: Text(
+          folderIds.isEmpty
+              ? 'Folder kosong ini akan dihapus dari daftar Gapix.'
+              : trash
+              ? '${folderIds.length} item di dalam folder ini akan dipindahkan ke sampah dan folder dihapus.'
+              : '${folderIds.length} item di dalam folder ini akan dihapus permanen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.errorContainer,
+              foregroundColor: Theme.of(ctx).colorScheme.onErrorContainer,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (folderIds.isEmpty) {
+      s.removeCustomFolder(group.path);
+      if (_album == group.path) {
+        _navigate(_GalleryTab.album, animatePage: false);
+      }
+      _showMessage('Folder "${group.name}" dihapus.');
+      return;
+    }
+    try {
+      final done = await widget.backend.action(
+        trash ? 'trash' : 'delete',
+        folderIds,
+      );
+      if (!mounted) return;
+      if (done) {
+        s.setFavorites(folderIds, false);
+        s.removeCustomFolder(group.path);
+        widget.backend.purgeMotionCache(folderIds).catchError((_) {});
+        if (_album == group.path) {
+          _navigate(_GalleryTab.album, animatePage: false);
+        }
+        await _loadMedia();
+        _showMessage('Folder "${group.name}" dihapus.');
+      } else {
+        _showMessage('Penghapusan folder dibatalkan.');
+      }
+    } on PlatformException catch (e) {
+      _showMessage(e.message ?? 'Gagal menghapus folder.');
+    }
+  }
+
   Future<void> _lockPicked() async {
     final ids = _picked.toList();
     if (ids.isEmpty) return;
@@ -885,6 +967,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       if (!ok || !mounted) return;
       s.setLocked(ids, true);
+      widget.backend.purgeMotionCache(ids).catchError((_) {});
       setState(() => _picked.clear());
       _showMessage('${ids.length} item dipindahkan ke Brankas terkunci.');
     } on PlatformException catch (e) {
@@ -964,6 +1047,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     mdns: s.mdns,
                     networkMode: s.networkMode.name,
                     lockedIds: s.lockedIds.toList(),
+                    favoriteIds: s.favorites.toList(),
                   );
                   _startTimer = Timer(const Duration(milliseconds: 6500), () {
                     if (mounted && _starting) {
@@ -1199,6 +1283,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           album: path,
                                           animatePage: false,
                                         ),
+                                        onDeleteAlbum: _deleteFolder,
                                         onRefresh: _loadMedia,
                                         topBanner: tabHeader.$1,
                                         topBannerExtent: tabHeader.$2,
@@ -1433,6 +1518,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   label: const Text('Tambah item'),
                 ),
+                const SizedBox(width: 4),
+                IconButton.filledTonal(
+                  tooltip: 'Hapus folder',
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.errorContainer,
+                    foregroundColor: scheme.onErrorContainer,
+                  ),
+                  onPressed: () {
+                    final count = _all.where((m) => m.album == _album).length;
+                    _deleteFolder(
+                      AlbumGroup(
+                        path: _album,
+                        name: _albumDisplayName(_album),
+                        cover: null,
+                        count: count,
+                        isCustom: s.customFolders.contains(_album),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                ),
               ],
             ),
           ),
@@ -1524,45 +1630,58 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(50),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x29000000),
-              blurRadius: 20,
-              offset: Offset(0, 6),
-            ),
-          ],
+          boxShadow: dark
+              ? const [
+                  BoxShadow(
+                    color: Color(0x40000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 8),
+                  ),
+                ]
+              : const [
+                  BoxShadow(
+                    color: Color(0x140F172A),
+                    blurRadius: 24,
+                    offset: Offset(0, 8),
+                  ),
+                  BoxShadow(
+                    color: Color(0x0A0F172A),
+                    blurRadius: 3,
+                    offset: Offset(0, 1),
+                  ),
+                ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(50),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
             child: Material(
               type: MaterialType.transparency,
               child: Ink(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(50),
-                  color: scheme.surfaceContainerHigh.withValues(
-                    alpha: dark ? .68 : .72,
-                  ),
                   border: Border.all(
-                    color: dark ? Colors.white24 : Colors.white54,
-                    width: .8,
+                    color: dark
+                        ? const Color(0x2EFFFFFF)
+                        : const Color(0x1A0F172A),
+                    width: .9,
                   ),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color.alphaBlend(
-                        dark ? Colors.white10 : Colors.white24,
-                        scheme.surface.withValues(alpha: dark ? .72 : .76),
-                      ),
-                      scheme.surfaceContainerHigh.withValues(
-                        alpha: dark ? .66 : .71,
-                      ),
-                      scheme.primaryContainer.withValues(
-                        alpha: dark ? .54 : .78,
-                      ),
-                    ],
+                    colors: dark
+                        ? [
+                            Color.alphaBlend(
+                              Colors.white10,
+                              scheme.surface.withValues(alpha: .72),
+                            ),
+                            scheme.surfaceContainerHigh.withValues(alpha: .66),
+                          ]
+                        : const [
+                            Color(0xE8FFFFFF),
+                            Color(0xC6FFFFFF),
+                            Color(0xD8F2F6FB),
+                          ],
                   ),
                 ),
                 child: row,

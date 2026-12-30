@@ -70,12 +70,18 @@ class _GapixEntryGateState extends State<GapixEntryGate>
     });
     if (widget.settings.onboardingDone) {
       _appLocked = widget.settings.appLockEnabled;
+      if (_appLocked) _syncSecure(true);
       _scheduleSplashStart();
     }
   }
 
+  void _syncSecure(bool locked) {
+    widget.backend.setSecureScreen(locked).catchError((_) {});
+  }
+
   @override
   void dispose() {
+    _syncSecure(false);
     WidgetsBinding.instance.removeObserver(this);
     widget.settings.removeListener(_onSettings);
     _controller.dispose();
@@ -100,6 +106,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
           DateTime.now().difference(pausedAt) > const Duration(seconds: 10)) {
         if (mounted) {
           setState(() => _appLocked = true);
+          _syncSecure(true);
           _promptUnlock();
         }
       }
@@ -116,6 +123,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
       );
       if (ok && mounted) {
         setState(() => _appLocked = false);
+        _syncSecure(false);
       }
     } on PlatformException {
       // Keep locked; user can tap "Buka Kunci" to retry.
@@ -136,6 +144,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
         _controller.reset();
       } else if (!widget.settings.appLockEnabled) {
         _appLocked = false;
+        _syncSecure(false);
       }
     });
   }
@@ -147,6 +156,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
       _splashDone = false;
       _navbarRevealed = false;
       _appLocked = widget.settings.appLockEnabled;
+      _syncSecure(_appLocked);
       _targetRect = null;
       _controller.reset();
     });

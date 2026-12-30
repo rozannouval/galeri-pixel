@@ -26,7 +26,14 @@ abstract class GalleryBackend {
     bool mdns = true,
     String networkMode = 'otomatis',
     List<String> lockedIds = const [],
+    List<String> favoriteIds = const [],
   });
+  Future<void> syncSessionMeta({
+    required List<String> lockedIds,
+    required List<String> favoriteIds,
+  });
+  Future<void> setSecureScreen(bool enabled);
+  Future<void> purgeMotionCache(List<String> ids);
   Future<ShareSession> session();
 
   /// Returns true when the action completed (or was approved by the user).
@@ -118,6 +125,7 @@ class MethodChannelGalleryBackend implements GalleryBackend {
     bool mdns = true,
     String networkMode = 'otomatis',
     List<String> lockedIds = const [],
+    List<String> favoriteIds = const [],
   }) async {
     await _channel.invokeMethod<void>('server', {
       'start': start,
@@ -128,7 +136,30 @@ class MethodChannelGalleryBackend implements GalleryBackend {
       'mdns': mdns,
       'networkMode': networkMode,
       'locked': lockedIds,
+      'favorites': favoriteIds,
     });
+  }
+
+  @override
+  Future<void> syncSessionMeta({
+    required List<String> lockedIds,
+    required List<String> favoriteIds,
+  }) async {
+    await _channel.invokeMethod<void>('syncSessionMeta', {
+      'locked': lockedIds,
+      'favorites': favoriteIds,
+    });
+  }
+
+  @override
+  Future<void> setSecureScreen(bool enabled) async {
+    await _channel.invokeMethod<void>('setSecureScreen', {'enabled': enabled});
+  }
+
+  @override
+  Future<void> purgeMotionCache(List<String> ids) async {
+    if (ids.isEmpty) return;
+    await _channel.invokeMethod<void>('purgeMotionCache', {'ids': ids});
   }
 
   @override

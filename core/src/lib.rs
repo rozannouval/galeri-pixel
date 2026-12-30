@@ -18,24 +18,52 @@ use std::{
 };
 use tokio::sync::oneshot;
 
+const IDLE_TIMEOUT: Duration = Duration::from_secs(1800);
+const MAX_UPLOAD_BYTES: u64 = 1024 * 1024 * 1024;
+const MAX_TOTAL_ERRORS: u8 = 25;
+
 static ACTIVE: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
+
 struct Attempts {
     errors: u8,
+    total_errors: u8,
     retry: Instant,
+    locked_out: bool,
 }
+
 struct Session {
     hosts: [String; 2],
     pin: String,
     secret: String,
-    cookie: String,
+    active_token: Mutex<Option<(String, Instant)>>,
     adapter: u16,
     attempts: Mutex<Attempts>,
     client: Client<HttpConnector, Body>,
     write: bool,
 }
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn new_token() -> std::io::Result<String> {
+    let mut rand = [0u8; 24];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut rand)?;
+    let key = rand.iter().map(|v| format!("{v:02x}")).collect::<String>();
+    Ok(format!("gx={key}"))
+}
+
 fn header<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
     h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("")
 }
+
 async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
     let headers = req.headers();
     let host = header(headers, "host");
@@ -48,8 +76,16 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
     let path = req.uri().path();
     let post = req.method() == Method::POST && header(headers, "x-local") == "1";
     let get = req.method() == Method::GET || req.method() == Method::HEAD;
+
     if path == "/login" && post {
         let mut a = s.attempts.lock().unwrap();
+        if a.locked_out {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Sesi dikunci karena terlalu banyak percobaan salah. Mulai ulang Share Live di HP.",
+            )
+                .into_response();
+        }
         if a.retry > Instant::now() {
             return (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -57,8 +93,17 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
             )
                 .into_response();
         }
-        if header(headers, "pin") != s.pin {
+        if !ct_eq(header(headers, "pin").as_bytes(), s.pin.as_bytes()) {
             a.errors += 1;
+            a.total_errors = a.total_errors.saturating_add(1);
+            if a.total_errors >= MAX_TOTAL_ERRORS {
+                a.locked_out = true;
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "Sesi dikunci karena terlalu banyak percobaan salah. Mulai ulang Share Live di HP.",
+                )
+                    .into_response();
+            }
             if a.errors >= 5 {
                 a.errors = 0;
                 a.retry = Instant::now() + Duration::from_secs(60);
@@ -71,14 +116,17 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         a.errors = 0;
+        drop(a);
+
+        let Ok(token) = new_token() else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        *s.active_token.lock().unwrap() = Some((token.clone(), Instant::now()));
         return (
             [
                 (
                     "set-cookie",
-                    format!(
-                        "{}; Path=/; HttpOnly; SameSite=Strict; Max-Age=7200",
-                        s.cookie
-                    ),
+                    format!("{token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=7200"),
                 ),
                 ("cache-control", "no-store".to_string()),
             ],
@@ -86,7 +134,10 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
         )
             .into_response();
     }
+
     if path == "/logout" && post {
+        // Immediately revoke server-side session token so stolen cookies cannot be reused.
+        *s.active_token.lock().unwrap() = None;
         return (
             [
                 (
@@ -99,13 +150,31 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
         )
             .into_response();
     }
-    if !matches!(path, "/" | "/app.js")
-        && !header(headers, "cookie")
-            .split(';')
-            .any(|v| v.trim() == s.cookie)
-    {
-        return StatusCode::UNAUTHORIZED.into_response();
+
+    if !matches!(path, "/" | "/app.js") {
+        let mut slot = s.active_token.lock().unwrap();
+        let authorized = match slot.as_mut() {
+            Some((tok, last_seen)) => {
+                if last_seen.elapsed() >= IDLE_TIMEOUT {
+                    *slot = None;
+                    false
+                } else {
+                    let ok = header(headers, "cookie")
+                        .split(';')
+                        .any(|v| ct_eq(v.trim().as_bytes(), tok.as_bytes()));
+                    if ok {
+                        *last_seen = Instant::now();
+                    }
+                    ok
+                }
+            }
+            None => false,
+        };
+        if !authorized {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
     }
+
     let read = matches!(
         path,
         "/" | "/app.js" | "/list" | "/thumb" | "/file" | "/zip"
@@ -117,6 +186,23 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
     if !(get && read || post && s.write && change) {
         return StatusCode::FORBIDDEN.into_response();
     }
+
+    if path == "/upload" {
+        let Some(len_str) = headers.get("content-length").and_then(|v| v.to_str().ok()) else {
+            return StatusCode::LENGTH_REQUIRED.into_response();
+        };
+        let Ok(len) = len_str.parse::<u64>() else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        if len == 0 || len > MAX_UPLOAD_BYTES {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Ukuran berkas melebihi batas 1 GB.",
+            )
+                .into_response();
+        }
+    }
+
     let mut target = axum::http::Request::builder()
         .method(req.method().clone())
         .uri(format!(
@@ -134,9 +220,6 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
             target = target.header(key, value)
         }
     }
-    if path == "/upload" && !headers.contains_key("content-length") {
-        return StatusCode::LENGTH_REQUIRED.into_response();
-    }
     let Ok(request) = target.body(req.into_body()) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -145,6 +228,7 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
         Err(_) => (StatusCode::BAD_GATEWAY, "Sesi berakhir. Hubungkan ulang.").into_response(),
     }
 }
+
 fn valid_host(n: &str) -> bool {
     !n.is_empty()
         && n.len() <= 32
@@ -153,6 +237,7 @@ fn valid_host(n: &str) -> bool {
         && n.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
+
 fn start(ip: Ipv4Addr, adapter: u16, pin: i32, secret: i64, write: bool) -> std::io::Result<u16> {
     let mut slot = ACTIVE.lock().unwrap();
     if let Some(stop) = slot.take() {
@@ -183,19 +268,18 @@ fn start(ip: Ipv4Addr, adapter: u16, pin: i32, secret: i64, write: bool) -> std:
     } else {
         format!(":{port}")
     };
-    let mut rand = [0; 24];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut rand)?;
-    let key = rand.iter().map(|v| format!("{v:02x}")).collect::<String>();
     let session = Session {
         hosts: [format!("{name}.local{suffix}"), format!("{ip}{suffix}")],
         pin: format!("{pin:04}"),
         secret: secret.to_string(),
-        cookie: format!("gx={key}"),
+        active_token: Mutex::new(None),
         adapter,
         write,
         attempts: Mutex::new(Attempts {
             errors: 0,
+            total_errors: 0,
             retry: Instant::now(),
+            locked_out: false,
         }),
         client: Client::builder(TokioExecutor::new()).build_http(),
     };
@@ -215,6 +299,7 @@ fn start(ip: Ipv4Addr, adapter: u16, pin: i32, secret: i64, write: bool) -> std:
     })?;
     Ok(port)
 }
+
 #[no_mangle]
 pub extern "system" fn Java_id_localgallery_lan_Share_startLan(
     _: usize,
@@ -234,6 +319,7 @@ pub extern "system" fn Java_id_localgallery_lan_Share_startLan(
     )
     .unwrap_or(0) as i32
 }
+
 #[no_mangle]
 pub extern "system" fn Java_id_localgallery_lan_Share_stopLan(_: usize, _: usize) {
     if let Some(tx) = ACTIVE.lock().unwrap().take() {

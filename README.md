@@ -2,12 +2,19 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal atau Hotspot HP.** Lihat foto, putar video, edit gambar, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 4.1.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 4.2.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi atau Hotspot HP yang tepercaya. Share Live memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang baru di 4.1.0
+## Yang baru di 4.2.0
+
+- **Penguatan keamanan lokal (100% tanpa server)**: PIN **4 digit** tetap praktis dan kini dilindungi *auto-lockout* setelah 25 percobaan salah, pencabutan token sesi di sisi server saat `/logout` + *idle timeout* 30 menit, perbandingan *constant-time* (`ct_eq` / `MessageDigest.isEqual`), batas ukuran upload (`1 GB`) dan `/zip` (`200` file / `2 GB`), sinkronisasi `lockedIds` & `favorites` secara langsung ke sesi Share Live, `FLAG_SECURE` di Brankas & layar terkunci, auto-bersih `cache/clipboard/` & `cache/motion/`, serta validasi ketat domain HTTPS GitHub.
+- **Folder Favorit di Web Share Live**: folder **Favorit** permanen kini tampil di sidebar & tab **Folder** pada dashboard web (lengkap dengan ikon hati di item favorit).
+- **Urutan & hapus folder di aplikasi**: folder yang baru dibuat otomatis tampil paling atas (di bawah **Favorit**) dan dapat dihapus langsung lewat ikon hapus atau tekan lama pada kartu/header folder.
+- **Redesign Liquid Glass mode terang (App & Web)**: efek kaca frosted optik putih-perak bersih dengan tepi hairline halus, bayangan lembut, dan kontras teks tajam (menggantikan gradasi pastel lama).
+
+## Sebelumnya di 4.1.0
 
 - **Perbaikan Replay video & kontrol tepat di tengah**: Replay saat video selesai kini memutar ulang dengan mulus tanpa tersangkut loading terus, tombol putar / ±10 dtk tepat di tengah layar, serta opsi **Kecepatan putar** & **Ulangi video** pindah ke menu titik tiga (`⋮`).
 - **Menu preview foto lebih ringkas**: opsi **Buramkan foto** / **Perjelas foto** dipindahkan ke menu titik tiga (`⋮`).
@@ -80,7 +87,7 @@ Video disimpan sebagai salinan MP4 (H.264, sisi panjang maksimal 1920 piksel, au
 Bandingkan SHA-256 berkas yang diunduh dengan nilai yang tercantum di GitHub Releases.
 
 ```powershell
-Get-FileHash .\Gapix-4.1.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-4.2.0.apk -Algorithm SHA256
 ```
 
 ## Status pengujian

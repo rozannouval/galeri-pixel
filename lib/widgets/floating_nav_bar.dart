@@ -47,52 +47,68 @@ class FloatingNavBar extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(50),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x29000000),
-                  blurRadius: 20,
-                  offset: Offset(0, 6),
-                ),
-              ],
+              boxShadow: glass && !dark
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x140F172A),
+                        blurRadius: 24,
+                        offset: Offset(0, 8),
+                      ),
+                      BoxShadow(
+                        color: Color(0x0A0F172A),
+                        blurRadius: 3,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : const [
+                      BoxShadow(
+                        color: Color(0x2E000000),
+                        blurRadius: 22,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(50),
               clipBehavior: Clip.antiAlias,
               child: BackdropFilter(
                 enabled: glass,
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                 child: Material(
                   type: MaterialType.transparency,
                   child: Ink(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(50),
-                      color: scheme.surfaceContainerHigh.withValues(
-                        alpha: glass ? (dark ? .68 : .72) : .96,
-                      ),
+                      color: glass
+                          ? null
+                          : scheme.surfaceContainerHigh.withValues(alpha: .96),
                       border: glass
                           ? Border.all(
-                              color: dark ? Colors.white24 : Colors.white54,
-                              width: .8,
+                              color: dark
+                                  ? const Color(0x2EFFFFFF)
+                                  : const Color(0x1A0F172A),
+                              width: .9,
                             )
                           : null,
                       gradient: glass
                           ? LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [
-                                Color.alphaBlend(
-                                  dark ? Colors.white10 : Colors.white24,
-                                  scheme.surface.withValues(
-                                    alpha: dark ? .72 : .76,
-                                  ),
-                                ),
-                                scheme.surfaceContainerHigh.withValues(
-                                  alpha: dark ? .66 : .71,
-                                ),
-                                scheme.primaryContainer.withValues(
-                                  alpha: dark ? .54 : .78,
-                                ),
-                              ],
+                              colors: dark
+                                  ? [
+                                      Color.alphaBlend(
+                                        Colors.white10,
+                                        scheme.surface.withValues(alpha: .72),
+                                      ),
+                                      scheme.surfaceContainerHigh.withValues(
+                                        alpha: .66,
+                                      ),
+                                    ]
+                                  : const [
+                                      Color(0xE8FFFFFF),
+                                      Color(0xC6FFFFFF),
+                                      Color(0xD8F2F6FB),
+                                    ],
                             )
                           : null,
                     ),
@@ -128,7 +144,11 @@ class FloatingNavBar extends StatelessWidget {
                                       width: itemWidth,
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
-                                          color: scheme.secondaryContainer,
+                                          color: glass && !dark
+                                              ? scheme.primary.withValues(
+                                                  alpha: 0.12,
+                                                )
+                                              : scheme.secondaryContainer,
                                           borderRadius: BorderRadius.circular(
                                             28,
                                           ),

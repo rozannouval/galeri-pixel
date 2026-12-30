@@ -72,6 +72,7 @@ class GalleryList extends StatefulWidget {
     required this.onToggleIds,
     required this.onOpenAlbum,
     required this.onRefresh,
+    this.onDeleteAlbum,
     this.folderView = FolderViewMode.grid,
     this.onSelectionChanged,
     this.topBanner,
@@ -96,6 +97,7 @@ class GalleryList extends StatefulWidget {
   final void Function(String id) onLongPressItem;
   final void Function(List<String> ids) onToggleIds;
   final void Function(String path) onOpenAlbum;
+  final void Function(AlbumGroup group)? onDeleteAlbum;
   final Future<void> Function() onRefresh;
   final ValueChanged<Set<String>>? onSelectionChanged;
   final Widget? topBanner;
@@ -411,6 +413,7 @@ class _GalleryListState extends State<GalleryList> {
                         widget.isBlurred(group.cover!.id),
                     backend: widget.backend,
                     onTap: widget.onOpenAlbum,
+                    onDelete: widget.onDeleteAlbum,
                   ),
                 );
               }
@@ -434,6 +437,7 @@ class _GalleryListState extends State<GalleryList> {
                                 backend: widget.backend,
                                 side: side,
                                 onTap: widget.onOpenAlbum,
+                                onDelete: widget.onDeleteAlbum,
                               )
                             : const SizedBox(),
                       ),
@@ -585,6 +589,7 @@ class _AlbumCard extends StatelessWidget {
     required this.backend,
     required this.side,
     required this.onTap,
+    this.onDelete,
   });
 
   final AlbumGroup group;
@@ -592,11 +597,13 @@ class _AlbumCard extends StatelessWidget {
   final GalleryBackend backend;
   final double side;
   final void Function(String path) onTap;
+  final void Function(AlbumGroup group)? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cover = group.cover;
+    final canDelete = !group.isFavorite && onDelete != null;
     Widget thumb;
     if (group.isFavorite) {
       thumb = Material(
@@ -632,6 +639,7 @@ class _AlbumCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => onTap(group.path),
+          onLongPress: canDelete ? () => onDelete!(group) : null,
           child: Center(
             child: Icon(
               Icons.folder_outlined,
@@ -651,12 +659,48 @@ class _AlbumCard extends StatelessWidget {
         borderRadius: 22,
         showDuration: false,
         onTap: () => onTap(group.path),
+        onLongPress: canDelete ? () => onDelete!(group) : null,
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: side, width: double.infinity, child: thumb),
+        SizedBox(
+          height: side,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              thumb,
+              if (canDelete && (group.isCustom || group.count == 0))
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Material(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.9,
+                    ),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => onDelete!(group),
+                      child: Tooltip(
+                        message: 'Hapus folder ${group.name}',
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: scheme.error,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         SizedBox(
           height: GalleryList.albumLabelExtent,
           child: Padding(
@@ -683,17 +727,20 @@ class _AlbumListTile extends StatelessWidget {
     required this.blurred,
     required this.backend,
     required this.onTap,
+    this.onDelete,
   });
 
   final AlbumGroup group;
   final bool blurred;
   final GalleryBackend backend;
   final void Function(String path) onTap;
+  final void Function(AlbumGroup group)? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cover = group.cover;
+    final canDelete = !group.isFavorite && onDelete != null;
     Widget leading;
     if (group.isFavorite) {
       leading = Container(
@@ -749,6 +796,7 @@ class _AlbumListTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => onTap(group.path),
+        onLongPress: canDelete ? () => onDelete!(group) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
@@ -779,10 +827,19 @@ class _AlbumListTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.onSurfaceVariant,
-              ),
+              if (canDelete && (group.isCustom || group.count == 0))
+                IconButton(
+                  tooltip: 'Hapus folder ${group.name}',
+                  visualDensity: VisualDensity.compact,
+                  color: scheme.error,
+                  onPressed: () => onDelete!(group),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                )
+              else
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: scheme.onSurfaceVariant,
+                ),
             ],
           ),
         ),

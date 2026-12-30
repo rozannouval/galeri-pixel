@@ -172,6 +172,7 @@ public class Main extends FlutterActivity {
   @Override
   protected void onCreate(Bundle b) {
     super.onCreate(b);
+    clearDir(new File(getCacheDir(), "clipboard"));
     // Drop the folder grant left by version 1. Only MediaStore is used now.
     for (UriPermission u : getContentResolver().getPersistedUriPermissions()) {
       try {
@@ -236,8 +237,45 @@ public class Main extends FlutterActivity {
         if (locked != null && !locked.isEmpty()) {
           svc.putStringArrayListExtra("locked", new ArrayList<>(locked));
         }
+        List<String> favs = call.argument("favorites");
+        if (favs != null && !favs.isEmpty()) {
+          svc.putStringArrayListExtra("favorites", new ArrayList<>(favs));
+        }
         if (start && allowed()) startForegroundService(svc);
         else stopService(svc);
+        result.success(null);
+        break;
+      case "syncSessionMeta":
+        List<String> syncLocked = call.argument("locked");
+        List<String> syncFavs = call.argument("favorites");
+        Share.syncMeta(
+            syncLocked == null ? Collections.emptySet() : new HashSet<>(syncLocked),
+            syncFavs == null ? Collections.emptySet() : new HashSet<>(syncFavs));
+        result.success(null);
+        break;
+      case "setSecureScreen":
+        boolean secure = Boolean.TRUE.equals(call.argument("enabled"));
+        runOnUiThread(
+            () -> {
+              if (secure) {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+              } else {
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+              }
+            });
+        result.success(null);
+        break;
+      case "purgeMotionCache":
+        List<String> purgeIds = call.argument("ids");
+        if (purgeIds != null && !purgeIds.isEmpty()) {
+          File motionDir = new File(getCacheDir(), "motion");
+          for (String pid : purgeIds) {
+            if (pid != null && !pid.contains("/") && !pid.contains("..")) {
+              File f = new File(motionDir, pid + ".mp4");
+              if (f.exists()) f.delete();
+            }
+          }
+        }
         result.success(null);
         break;
       case "pickMusic":
@@ -1157,8 +1195,8 @@ public class Main extends FlutterActivity {
 
   private void handleOpenUrl(MethodCall call, MethodChannel.Result result) {
     String url = call.argument("url");
-    if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
-      result.error("url", "Alamat tidak valid.", null);
+    if (url == null || !url.startsWith("https://")) {
+      result.error("url", "Hanya tautan HTTPS yang diizinkan.", null);
       return;
     }
     try {
@@ -1385,8 +1423,19 @@ public class Main extends FlutterActivity {
     super.onPause();
   }
 
+  private void clearDir(File dir) {
+    if (dir == null || !dir.exists()) return;
+    File[] children = dir.listFiles();
+    if (children == null) return;
+    for (File f : children) {
+      if (f.isDirectory()) clearDir(f);
+      else f.delete();
+    }
+  }
+
   @Override
   protected void onDestroy() {
+    clearDir(new File(getCacheDir(), "clipboard"));
     reader.shutdownNow();
     imagePool.shutdownNow();
     super.onDestroy();

@@ -43,7 +43,9 @@ import {
   ArrowUpDown,
   ImageOff,
   Plus,
+  Heart,
 } from "lucide-react";
+const FAV_FOLDER = "__favorit__";
 import css from "./design.css";
 let style = document.createElement("style");
 style.textContent = css;
@@ -299,6 +301,11 @@ function App() {
     resize();
     return () => observer.disconnect();
   }, [!!data]);
+  const favSet = memo(() => new Set(data?.favorites || []), [data]);
+  const favItems = memo(
+    () => rows.filter((a) => favSet.has(a[0])),
+    [rows, favSet],
+  );
   const albums = memo(() => {
     let map = new Map((data?.albums || []).map((f) => [f, []]));
     for (let a of rows) {
@@ -310,10 +317,16 @@ function App() {
   const isAlbum = tab === "Album" && !folder;
   const media = memo(() => {
     const match = (s) => s.toLowerCase().includes(q.toLowerCase().trim());
-    if (isAlbum) return albums.filter(([f]) => match(f));
-    const all = rows.filter(
+    if (isAlbum) {
+      const list = [[FAV_FOLDER, favItems], ...albums];
+      return list.filter(([f]) =>
+        match(f === FAV_FOLDER ? "Favorit" : f),
+      );
+    }
+    const source = folder === FAV_FOLDER ? favItems : rows;
+    const all = source.filter(
       (a) =>
-        (!folder || a[5] === folder) &&
+        (!folder || folder === FAV_FOLDER || a[5] === folder) &&
         (tab !== "Video" || a[2].startsWith("video/")) &&
         (tab !== "Foto" || a[2].startsWith("image/")) &&
         (match(a[1]) || match(a[5])),
@@ -322,7 +335,7 @@ function App() {
     if (sort === 2) all.sort((a, b) => b[3] - a[3]);
     if (sort === 3) all.sort((a, b) => a[1].localeCompare(b[1]));
     return all;
-  }, [data, folder, q, tab, sort]);
+  }, [data, folder, q, tab, sort, favItems, albums]);
   const move = (i) => {
     enlarge(false);
     details(false);
@@ -372,7 +385,7 @@ function App() {
     select(s);
   };
   function download(keys) {
-    if (keys.length > 400) return show("Gunakan maksimal 400 file per ZIP.");
+    if (keys.length > 200) return show("Gunakan maksimal 200 file per ZIP.");
     const a = document.createElement("a");
     a.href =
       keys.length === 1
@@ -570,10 +583,12 @@ function App() {
   ];
   const destOptions = memo(
     () =>
-      [...new Set(["Pictures/Gapix/", ...albums.map((a) => a[0])])].map((f) => ({
-        value: f,
-        label: f,
-      })),
+      [...new Set(["Pictures/Gapix/", ...albums.map((a) => a[0])])]
+        .filter((f) => f !== FAV_FOLDER)
+        .map((f) => ({
+          value: f,
+          label: f,
+        })),
     [albums],
   );
   return (
@@ -728,6 +743,17 @@ function App() {
                 )}
               </div>
               <div className="short-list">
+                <button
+                  title="Favorit"
+                  onClick={() => navigate("Album", FAV_FOLDER)}
+                  className={folder === FAV_FOLDER ? "selected" : ""}
+                >
+                  <span className="fav-thumb" aria-hidden="true">
+                    <Heart size={16} fill="currentColor" />
+                  </span>
+                  <span>Favorit</span>
+                  <small>{favItems.length}</small>
+                </button>
                 {albums.map(([f, arr]) => (
                   <button
                     title={f}
@@ -771,11 +797,25 @@ function App() {
                   />
                 )}
                 <div>
-                  <h1>{folder ? base(folder) : q ? "Hasil pencarian" : isAlbum ? "Folder" : tab}</h1>
+                  <h1>
+                    {folder === FAV_FOLDER
+                      ? "Favorit"
+                      : folder
+                        ? base(folder)
+                        : q
+                          ? "Hasil pencarian"
+                          : isAlbum
+                            ? "Folder"
+                            : tab}
+                  </h1>
                   <small>
                     {media.length.toLocaleString("id-ID")}{" "}
                     {isAlbum ? "folder" : "item"}
-                    {folder ? " · " + folder : ""}
+                    {folder === FAV_FOLDER
+                      ? " · Favorit dari HP"
+                      : folder
+                        ? " · " + folder
+                        : ""}
                   </small>
                 </div>
               </div>
@@ -845,11 +885,19 @@ function App() {
               {!media.length ? (
                 <div className="empty">
                   <Images size={50} />
-                  <h2>{q ? "Tidak ada hasil" : "Belum ada media"}</h2>
+                  <h2>
+                    {q
+                      ? "Tidak ada hasil"
+                      : folder === FAV_FOLDER
+                        ? "Belum ada favorit"
+                        : "Belum ada media"}
+                  </h2>
                   <p>
                     {q
                       ? "Coba nama file atau album lain."
-                      : "Periksa izin foto dan video di HP, lalu muat ulang."}
+                      : folder === FAV_FOLDER
+                        ? "Tandai foto atau video sebagai favorit di aplikasi Gapix di HP."
+                        : "Periksa izin foto dan video di HP, lalu muat ulang."}
                   </p>
                 </div>
               ) : (
@@ -882,25 +930,29 @@ function App() {
                         >
                           {l.row.map((i) => {
                             let a = media[i];
-                            if (isAlbum)
+                            if (isAlbum) {
+                              const isFavAlbum = a[0] === FAV_FOLDER;
                               return (
                                 <button
-                                  className="album"
+                                  className={"album" + (isFavAlbum ? " fav-card" : "")}
                                   key={a[0]}
                                   style={{ width: side }}
                                   onClick={() => navigate("Album", a[0])}
                                 >
                                   <div style={{ height: side }}>
-                                    {a[1].length ? (
+                                    {isFavAlbum ? (
+                                      <Heart size={42} fill="currentColor" />
+                                    ) : a[1].length ? (
                                       <Thumb a={a[1][0]} />
                                     ) : (
                                       <Album />
                                     )}
                                   </div>
-                                  <b>{base(a[0])}</b>
+                                  <b>{isFavAlbum ? "Favorit" : base(a[0])}</b>
                                   <small>{a[1].length} item</small>
                                 </button>
                               );
+                            }
                             const on = picked.has(a[0]);
                             return (
                               <div
@@ -923,6 +975,11 @@ function App() {
                                   }
                                 >
                                   <Thumb a={a} />
+                                  {favSet.has(a[0]) && (
+                                    <span className="fav-dot" aria-label="Favorit">
+                                      <Heart size={12} fill="currentColor" />
+                                    </span>
+                                  )}
                                   {a[2].startsWith("video/") && (
                                     <em>
                                       <Play size={12} fill="white" />

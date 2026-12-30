@@ -151,6 +151,7 @@ class ShareBottomSheet extends StatelessWidget {
                   style: textTheme.headlineMedium?.copyWith(
                     letterSpacing: 6,
                     fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(height: 12),
