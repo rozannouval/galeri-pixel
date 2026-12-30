@@ -8,8 +8,12 @@ import '../widgets/github_star_banner.dart';
 import '../widgets/glass.dart';
 import '../widgets/onboarding_art.dart';
 
-/// 4-step expressive onboarding shown only on first launch (`!settings.onboardingDone`).
-/// Slide 2 triggers the media permission dialog automatically and requires permission before advancing.
+/// 5-step expressive onboarding shown only on first launch (`!settings.onboardingDone`).
+/// - Slide 1: Welcome
+/// - Slide 2: Mandatory Photo & Video permission (blocks advancing until granted)
+/// - Slide 3: Notification permission request & status
+/// - Slide 4: Share Live introduction
+/// - Slide 5: Ready + GitHub Star callout (no "(Opsional)" label, no "Lewati" button)
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -33,9 +37,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   AppPermissions _perms = const AppPermissions();
   bool _requestingPerm = false;
   bool _autoAskedSlide2 = false;
+  bool _autoAskedSlide3 = false;
   bool _starred = false;
 
-  static const int _pageCount = 4;
+  static const int _pageCount = 5;
 
   bool get _blockedByPermission => _page == 1 && !_perms.allowed;
 
@@ -82,6 +87,25 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
+  Future<void> _askNotificationPermission() async {
+    if (_requestingPerm || _perms.notifications) return;
+    setState(() => _requestingPerm = true);
+    try {
+      await widget.backend.requestPermission(kind: 'notifications');
+      await _checkPerms();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tidak dapat meminta izin notifikasi. Coba lagi.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _requestingPerm = false);
+    }
+  }
+
   void _onPageChanged(int i) {
     setState(() => _page = i);
     if (i == 1 && !_perms.allowed && !_autoAskedSlide2) {
@@ -89,6 +113,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _page == 1 && !_perms.allowed) {
           _askMediaPermission();
+        }
+      });
+    } else if (i == 2 && !_perms.notifications && !_autoAskedSlide3) {
+      _autoAskedSlide3 = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page == 2 && !_perms.notifications) {
+          _askNotificationPermission();
         }
       });
     }
@@ -154,7 +185,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         child: SafeArea(
           child: Column(
             children: [
-              // Expressive segmented step bar
+              // Expressive segmented step bar (no Skip / "Lewati" button).
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: Row(
@@ -181,11 +212,24 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         ],
                       ),
                     ),
-                    if (_perms.allowed && _page < _pageCount - 1)
-                      TextButton(
-                        onPressed: _finish,
-                        child: const Text('Lewati'),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
                       ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${_page + 1} / $_pageCount',
+                        style: textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -273,6 +317,71 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         ),
                       ),
                     ),
+                    _ExpressiveSlide(
+                      art: NotificationStage(granted: _perms.notifications),
+                      eyebrow: 'NOTIFIKASI',
+                      title: 'Tetap Terinformasi dengan Notifikasi',
+                      body:
+                          'Aktifkan izin notifikasi agar status Share Live, proses penyimpanan, '
+                          'dan info pembaruan Gapix selalu tampil dengan jelas.',
+                      extra: Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: GlassPanel(
+                          radius: 22,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      _perms.notifications
+                                          ? Icons.notifications_active_rounded
+                                          : Icons.notifications_outlined,
+                                      color: _perms.notifications
+                                          ? scheme.primary
+                                          : scheme.onSurfaceVariant,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        _perms.notifications
+                                            ? 'Notifikasi aktif'
+                                            : 'Izinkan notifikasi agar tidak ketinggalan info',
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                FilledButton.tonalIcon(
+                                  onPressed:
+                                      _requestingPerm || _perms.notifications
+                                      ? null
+                                      : _askNotificationPermission,
+                                  icon: Icon(
+                                    _perms.notifications
+                                        ? Icons.check_rounded
+                                        : Icons.notifications_active_outlined,
+                                  ),
+                                  label: Text(
+                                    _perms.notifications
+                                        ? 'Notifikasi aktif'
+                                        : 'Izinkan Notifikasi',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     const _ExpressiveSlide(
                       art: ShareLiveWaveStage(),
                       eyebrow: 'SHARE LIVE',
@@ -297,7 +406,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             child: Column(
                               children: [
                                 Text(
-                                  'Suka dengan proyek ini? (Opsional)',
+                                  'Suka dengan proyek ini?',
                                   textAlign: TextAlign.center,
                                   style: textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w600,

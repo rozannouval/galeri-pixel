@@ -215,8 +215,7 @@ public class Main extends FlutterActivity {
         if (kind == null || kind.equals("media")) {
           requestMedia(result);
         } else {
-          requestKind(kind);
-          result.success(null);
+          requestKind(kind, result);
         }
         break;
       case "permissionStatus":
@@ -1293,6 +1292,7 @@ public class Main extends FlutterActivity {
   // ---------- Izin ----------
 
   private MethodChannel.Result mediaPermissionResult;
+  private MethodChannel.Result kindPermissionResult;
 
   private void requestMedia(MethodChannel.Result result) {
     if (mediaPermissionResult != null) {
@@ -1323,11 +1323,16 @@ public class Main extends FlutterActivity {
   @Override
   public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
     super.onRequestPermissionsResult(code, permissions, grants);
-    if (code != 2) return;
-    if (grants.length > 0) getPreferences(0).edit().putBoolean("asked", true).apply();
-    MethodChannel.Result result = mediaPermissionResult;
-    mediaPermissionResult = null;
-    if (result != null) result.success(null);
+    if (code == 2) {
+      if (grants.length > 0) getPreferences(0).edit().putBoolean("asked", true).apply();
+      MethodChannel.Result result = mediaPermissionResult;
+      mediaPermissionResult = null;
+      if (result != null) result.success(null);
+    } else if (code == 3) {
+      MethodChannel.Result result = kindPermissionResult;
+      kindPermissionResult = null;
+      if (result != null) result.success(null);
+    }
   }
 
   void openAppSettings() {
@@ -1337,20 +1342,32 @@ public class Main extends FlutterActivity {
             Uri.parse("package:" + getPackageName())));
   }
 
-  void requestKind(String kind) {
+  void requestKind(String kind, MethodChannel.Result result) {
     String p = kind.equals("location") ? ACCESS_MEDIA_LOCATION : POST_NOTIFICATIONS;
     if (kind.equals("notifications") && Build.VERSION.SDK_INT < 33) {
       startActivity(
           new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
               .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+      result.success(null);
       return;
     }
     String key = "asked_" + kind;
     if (has(p) || (getPreferences(0).getBoolean(key, false) && !shouldShowRequestPermissionRationale(p))) {
       openAppSettings();
-    } else {
-      getPreferences(0).edit().putBoolean(key, true).apply();
+      result.success(null);
+      return;
+    }
+    if (kindPermissionResult != null) {
+      result.error("busy", "Permintaan izin masih berlangsung.", null);
+      return;
+    }
+    kindPermissionResult = result;
+    getPreferences(0).edit().putBoolean(key, true).apply();
+    try {
       requestPermissions(new String[] {p}, 3);
+    } catch (RuntimeException ex) {
+      kindPermissionResult = null;
+      result.error("permission", "Dialog izin tidak dapat dibuka.", null);
     }
   }
 

@@ -13,6 +13,7 @@ import 'package:gapix/services/update_checker.dart';
 import 'package:gapix/state/app_settings.dart';
 import 'package:gapix/utils/color_matrix.dart';
 import 'package:gapix/widgets/cookie_petal_tile.dart';
+import 'package:gapix/widgets/github_star_banner.dart';
 import 'package:gapix/widgets/video_page.dart';
 import 'package:gapix/widgets/floating_nav_bar.dart';
 import 'package:gapix/widgets/media_viewer_screen.dart';
@@ -47,6 +48,7 @@ class FakeGalleryBackend implements GalleryBackend {
   bool authResult = true;
   bool permAllowed = true;
   bool permFull = true;
+  bool permNotif = false;
   String? sharedAppText;
   List<String>? lastLockedIds;
 
@@ -88,13 +90,20 @@ class FakeGalleryBackend implements GalleryBackend {
   @override
   Future<void> requestPermission({String kind = 'media'}) async {
     actions.add('perm:$kind');
-    permAllowed = true;
-    permFull = true;
+    if (kind == 'notifications') {
+      permNotif = true;
+    } else {
+      permAllowed = true;
+      permFull = true;
+    }
   }
 
   @override
-  Future<AppPermissions> permissionStatus() async =>
-      AppPermissions(allowed: permAllowed, full: permFull);
+  Future<AppPermissions> permissionStatus() async => AppPermissions(
+    allowed: permAllowed,
+    full: permFull,
+    notifications: permNotif,
+  );
 
   @override
   Future<void> setServer({
@@ -344,7 +353,7 @@ void main() {
   });
 
   testWidgets(
-    'First-time onboarding enforces Slide 2 media permission then finishes',
+    'First-time 5-slide onboarding enforces media permission, asks notifications, no Lewati or Opsional',
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -357,7 +366,8 @@ void main() {
       final settings = await AppSettings.load();
       final backend = FakeGalleryBackend(_sampleItems())
         ..permAllowed = false
-        ..permFull = false;
+        ..permFull = false
+        ..permNotif = false;
       await tester.pumpWidget(
         GapixApp(backend: backend, settings: settings, checkUpdates: false),
       );
@@ -365,22 +375,38 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Selamat Datang di Gapix'), findsOneWidget);
-      // Slide 1 -> Slide 2 triggers permission automatically and requires grant before advancing.
+      expect(find.text('Lewati'), findsNothing);
+      // Slide 1 -> Slide 2 triggers media permission automatically and requires grant.
       await tester.tap(find.text('Lanjut'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Kelola Foto & Video dengan Mudah'), findsOneWidget);
+      expect(find.text('Lewati'), findsNothing);
       expect(backend.actions, contains('perm:media'));
       // Let the async permissionStatus refresh settle and unlock "Lanjut".
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.text('Lanjut'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Berbagi Cepat tanpa Kabel'), findsOneWidget);
+      // Slide 3: Notification permission slide.
+      expect(find.text('Tetap Terinformasi dengan Notifikasi'), findsOneWidget);
+      expect(find.text('Lewati'), findsNothing);
+      expect(backend.actions, contains('perm:notifications'));
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.text('Lanjut'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
+      // Slide 4: Share Live.
+      expect(find.text('Berbagi Cepat tanpa Kabel'), findsOneWidget);
+      expect(find.text('Lewati'), findsNothing);
+      await tester.tap(find.text('Lanjut'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      // Slide 5: Finish + GitHub Star (no "(Opsional)").
       expect(find.text('Selamat Menikmati Gapix!'), findsOneWidget);
+      expect(find.text('Lewati'), findsNothing);
+      expect(find.text('Suka dengan proyek ini?'), findsOneWidget);
+      expect(find.textContaining('Opsional'), findsNothing);
       await tester.tap(find.text('Beri Star di GitHub'));
       await tester.pump();
       expect(backend.openedUrls, contains(kRepoUrl));
@@ -390,6 +416,37 @@ void main() {
       expect(find.byType(FloatingNavBar), findsOneWidget);
     },
   );
+
+  testWidgets('App lock gate protects gallery until biometric unlock', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({
+      'onboardingDone': true,
+      'lastSeenVersion': kAppVersion,
+      'appLockEnabled': true,
+    });
+    final settings = await AppSettings.load();
+    final backend = FakeGalleryBackend(_sampleItems())..authResult = false;
+    await tester.pumpWidget(
+      GapixApp(backend: backend, settings: settings, checkUpdates: false),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gapix Terkunci'), findsOneWidget);
+    expect(find.text('Buka Kunci'), findsOneWidget);
+    expect(backend.actions, contains('auth:Buka Gapix'));
+
+    // Now allow biometric unlock and tap "Buka Kunci".
+    backend.authResult = true;
+    await tester.tap(find.text('Buka Kunci'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gapix Terkunci'), findsNothing);
+    expect(find.byType(FloatingNavBar), findsOneWidget);
+  });
 
   testWidgets('What\'s New sheet shows once after update and not on relaunch', (
     tester,
@@ -567,8 +624,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Buramkan'));
       await tester.pumpAndSettle();
+      // Quick-transform bar hides on non-crop tabs to give the canvas more space.
+      expect(find.byTooltip('Putar 90°'), findsNothing);
       await tester.tap(find.text('Seluruh foto'));
       await tester.pumpAndSettle();
+      // Selected tool tile uses tonal container fill with zero border.
+      final activeContainers = tester.widgetList<AnimatedContainer>(
+        find.descendant(
+          of: find.byType(PhotoEditorScreen),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      for (final c in activeContainers) {
+        final dec = c.decoration;
+        if (dec is BoxDecoration) {
+          expect(dec.border, isNull);
+        }
+      }
       await tester.ensureVisible(find.text('Mask'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mask'));
@@ -760,9 +832,23 @@ void main() {
 
       await tester.ensureVisible(find.text('Suka menggunakan Gapix?'));
       await tester.pumpAndSettle();
+      expect(find.byType(GitHubMark), findsWidgets);
+      expect(find.byIcon(Icons.star_rounded), findsWidgets);
       await tester.tap(find.text('Suka menggunakan Gapix?'));
       await tester.pump();
       expect(backend.openedUrls, contains(kRepoUrl));
+
+      // Toggle App Lock inside Keamanan sub-page.
+      await tester.scrollUntilVisible(find.text('Keamanan'), -200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keamanan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kunci galeri saat dibuka'), findsOneWidget);
+      await tester.tap(find.text('Kunci galeri saat dibuka'));
+      await tester.pumpAndSettle();
+      expect(settings.appLockEnabled, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(find.text('Kebijakan Privasi'), 200);
       await tester.pumpAndSettle();

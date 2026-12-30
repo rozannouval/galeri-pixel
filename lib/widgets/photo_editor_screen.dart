@@ -552,20 +552,23 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             child: Column(
               children: [
                 _buildTopBar(scheme),
-                _buildQuickTransformRow(scheme),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: _tab == _EditorTab.pangkas
+                      ? _buildQuickTransformRow(scheme)
+                      : const SizedBox.shrink(),
+                ),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: scheme.outlineVariant.withValues(alpha: 0.45),
-                        ),
+                        borderRadius: BorderRadius.circular(22),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(22),
                         child: LayoutBuilder(
                     builder: (context, constraints) {
                       final box = Size(
@@ -587,40 +590,42 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                             )
                           : 1.0;
 
-                      Widget imageLayer = ColorFiltered(
-                        colorFilter: ColorFilter.matrix(matrix),
-                        child: Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.identity()
-                            ..rotateZ(_straighten * math.pi / 180.0)
-                            ..scaleByDouble(sScale, sScale, 1.0, 1.0),
-                          child: RotatedBox(
-                            quarterTurns: _rotateTurns,
-                            child: Transform(
-                              alignment: Alignment.center,
-                              transform: Matrix4.identity()
-                                ..scaleByDouble(
-                                  _flipH ? -1.0 : 1.0,
-                                  1.0,
-                                  1.0,
-                                  1.0,
-                                ),
-                              child: Image(
-                                image: GapixImageProvider(
-                                  backend: widget.backend,
-                                  id: widget.item.id,
-                                  full: true,
-                                  size: 1600,
-                                ),
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
-                                errorBuilder: (_, _, _) => Image(
+                      Widget imageLayer = RepaintBoundary(
+                        child: ColorFiltered(
+                          colorFilter: ColorFilter.matrix(matrix),
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()
+                              ..rotateZ(_straighten * math.pi / 180.0)
+                              ..scaleByDouble(sScale, sScale, 1.0, 1.0),
+                            child: RotatedBox(
+                              quarterTurns: _rotateTurns,
+                              child: Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.identity()
+                                  ..scaleByDouble(
+                                    _flipH ? -1.0 : 1.0,
+                                    1.0,
+                                    1.0,
+                                    1.0,
+                                  ),
+                                child: Image(
                                   image: GapixImageProvider(
                                     backend: widget.backend,
                                     id: widget.item.id,
-                                    size: 400,
+                                    full: true,
+                                    size: 1600,
                                   ),
                                   fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, _, _) => Image(
+                                    image: GapixImageProvider(
+                                      backend: widget.backend,
+                                      id: widget.item.id,
+                                      size: 400,
+                                    ),
+                                    fit: BoxFit.contain,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1378,27 +1383,39 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 4, 10, 0),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
       child: Row(
         children: [
-          SizedBox(
-            width: 50,
+          Container(
+            width: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Text(
               valueText,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: scheme.onSurface,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
+          const SizedBox(width: 6),
           Expanded(
             child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 activeTrackColor: accent,
                 thumbColor: accent,
                 inactiveTrackColor: scheme.surfaceContainerHighest,
-                trackHeight: 4,
+                trackHeight: 6,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
               ),
               child: Slider(
                 min: min,
@@ -1615,21 +1632,39 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         );
         for (final col in _swatches) {
           final selected = _brushColor.toARGB32() == col.toARGB32();
+          final darkSwatch = col.computeLuminance() < 0.35;
           children.add(
             Padding(
               padding: const EdgeInsets.only(right: 10, top: 20),
               child: GestureDetector(
                 onTap: () => setState(() => _brushColor = col),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: col,
-                    border: Border.all(
-                      color: selected ? scheme.tertiary : Colors.white38,
-                      width: selected ? 3 : 1.5,
+                child: AnimatedScale(
+                  scale: selected ? 1.14 : 1.0,
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: col,
+                      boxShadow: selected
+                          ? [
+                              BoxShadow(
+                                color: scheme.primary.withValues(alpha: 0.45),
+                                blurRadius: 8,
+                                spreadRadius: 1,
+                              ),
+                            ]
+                          : null,
                     ),
+                    child: selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: darkSwatch ? Colors.white : Colors.black,
+                          )
+                        : null,
                   ),
                 ),
               ),
@@ -1686,17 +1721,16 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            color: selected ? scheme.secondaryContainer : Colors.transparent,
+            color: selected ? scheme.primary : Colors.transparent,
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: selected
-                  ? scheme.onSecondaryContainer
-                  : scheme.onSurfaceVariant,
+              color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               fontSize: 13.5,
             ),
@@ -1804,17 +1838,16 @@ class _ToolTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
                 width: 78,
                 height: 46,
                 decoration: BoxDecoration(
                   color: active
-                      ? scheme.secondaryContainer
+                      ? scheme.primaryContainer
                       : scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(14),
-                  border: active
-                      ? Border.all(color: scheme.primary, width: 1.2)
-                      : null,
+                  borderRadius: BorderRadius.circular(active ? 22 : 14),
                 ),
                 child: Stack(
                   alignment: Alignment.center,
@@ -1822,8 +1855,8 @@ class _ToolTile extends StatelessWidget {
                     Icon(
                       icon,
                       color: active
-                          ? scheme.onSecondaryContainer
-                          : scheme.onSurface,
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
                       size: 22,
                     ),
                     if (dot)
@@ -1835,7 +1868,7 @@ class _ToolTile extends StatelessWidget {
                           height: 6,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: scheme.tertiary,
+                            color: scheme.primary,
                           ),
                         ),
                       ),

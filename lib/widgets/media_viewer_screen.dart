@@ -385,6 +385,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                 return _ZoomablePhoto(
                   key: ValueKey('p-${entry.id}'),
                   item: entry,
+                  active: i == _index && !_editing,
                   backend: widget.backend,
                   onTap: () => setState(() => _chrome = !_chrome),
                   onZoomChanged: (z) {
@@ -651,12 +652,14 @@ class _ZoomablePhoto extends StatefulWidget {
   const _ZoomablePhoto({
     super.key,
     required this.item,
+    required this.active,
     required this.backend,
     required this.onTap,
     required this.onZoomChanged,
   });
 
   final MediaItem item;
+  final bool active;
   final GalleryBackend backend;
   final VoidCallback onTap;
   final ValueChanged<bool> onZoomChanged;
@@ -671,6 +674,8 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
   String? _motionPath;
   VideoPlayerController? _motionCtrl;
   bool _playingMotion = false;
+  bool _autoPlayedOnce = false;
+  bool _loadingMotion = false;
 
   @override
   void initState() {
@@ -680,11 +685,28 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
       widget.backend
           .extractMotionVideo(widget.item.id)
           .then((path) {
-            if (mounted && path != null && path.isNotEmpty) {
-              setState(() => _motionPath = path);
+            if (!mounted || path == null || path.isEmpty) return;
+            setState(() => _motionPath = path);
+            if (widget.active && !_autoPlayedOnce) {
+              _autoPlayedOnce = true;
+              _playMotionOnce();
             }
           })
           .catchError((_) {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _ZoomablePhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active &&
+        !oldWidget.active &&
+        _motionPath != null &&
+        !_autoPlayedOnce) {
+      _autoPlayedOnce = true;
+      _playMotionOnce();
+    } else if (!widget.active && _playingMotion) {
+      _stopMotion();
     }
   }
 
@@ -696,26 +718,64 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
     }
   }
 
-  Future<void> _toggleMotion() async {
-    final path = _motionPath;
-    if (path == null) return;
-    if (_playingMotion) {
-      await _motionCtrl?.pause();
-      if (mounted) setState(() => _playingMotion = false);
-      return;
+  void _onMotionChanged() {
+    final c = _motionCtrl;
+    if (c == null || !_playingMotion) return;
+    final v = c.value;
+    if (v.isInitialized &&
+        v.duration > Duration.zero &&
+        !v.isPlaying &&
+        (v.isCompleted ||
+            v.position >= v.duration - const Duration(milliseconds: 120))) {
+      _stopMotion();
+    }
+  }
+
+  Future<void> _stopMotion() async {
+    final c = _motionCtrl;
+    if (_playingMotion && mounted) {
+      setState(() => _playingMotion = false);
     }
     try {
-      _motionCtrl ??= VideoPlayerController.file(File(path));
-      if (!_motionCtrl!.value.isInitialized) {
-        await _motionCtrl!.initialize();
-        await _motionCtrl!.setLooping(true);
+      await c?.pause();
+      await c?.seekTo(Duration.zero);
+    } catch (_) {}
+  }
+
+  Future<void> _playMotionOnce() async {
+    final path = _motionPath;
+    if (path == null || _loadingMotion) return;
+    _loadingMotion = true;
+    try {
+      if (_motionCtrl == null) {
+        final ctrl = VideoPlayerController.file(File(path));
+        await ctrl.initialize();
+        await ctrl.setLooping(false);
+        ctrl.addListener(_onMotionChanged);
+        if (!mounted) {
+          ctrl.removeListener(_onMotionChanged);
+          await ctrl.dispose();
+          return;
+        }
+        _motionCtrl = ctrl;
       }
-      if (!mounted) return;
-      await _motionCtrl!.seekTo(Duration.zero);
-      await _motionCtrl!.play();
-      setState(() => _playingMotion = true);
+      final ctrl = _motionCtrl!;
+      if (!widget.active) return;
+      await ctrl.seekTo(Duration.zero);
+      await ctrl.play();
+      if (mounted) setState(() => _playingMotion = true);
     } catch (_) {
       if (mounted) setState(() => _playingMotion = false);
+    } finally {
+      _loadingMotion = false;
+    }
+  }
+
+  Future<void> _toggleMotion() async {
+    if (_playingMotion) {
+      await _stopMotion();
+    } else {
+      await _playMotionOnce();
     }
   }
 
@@ -723,6 +783,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
   void dispose() {
     _transform.removeListener(_onTransform);
     _transform.dispose();
+    _motionCtrl?.removeListener(_onMotionChanged);
     _motionCtrl?.dispose();
     super.dispose();
   }
@@ -736,16 +797,21 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
   @override
   Widget build(BuildContext context) {
     final rawFormat = widget.item.isAnimatedFormat;
+    final motionReady = _motionCtrl != null && _motionCtrl!.value.isInitialized;
     return Stack(
       fit: StackFit.expand,
       children: [
         GestureDetector(
           onTap: widget.onTap,
           onDoubleTap: _toggleZoom,
-          onLongPressStart: _motionPath != null ? (_) => _toggleMotion() : null,
+          onLongPressStart: _motionPath != null
+              ? (_) {
+                  if (!_playingMotion) _playMotionOnce();
+                }
+              : null,
           onLongPressEnd: _motionPath != null
               ? (_) {
-                  if (_playingMotion) _toggleMotion();
+                  if (_playingMotion) _stopMotion();
                 }
               : null,
           child: InteractiveViewer(
@@ -754,44 +820,53 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
             maxScale: 5.0,
             panEnabled: _zoomed,
             child: Center(
-              child:
-                  _playingMotion &&
-                      _motionCtrl != null &&
-                      _motionCtrl!.value.isInitialized
-                  ? AspectRatio(
-                      aspectRatio: _motionCtrl!.value.aspectRatio,
-                      child: VideoPlayer(_motionCtrl!),
-                    )
-                  : Image(
-                      image: GapixImageProvider(
-                        backend: widget.backend,
-                        id: widget.item.id,
-                        full: true,
-                        size: 2048,
-                        raw: rawFormat,
-                      ),
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      frameBuilder: (context, child, frame, sync) {
-                        if (frame != null || sync) return child;
-                        return Image(
-                          image: GapixImageProvider(
-                            backend: widget.backend,
-                            id: widget.item.id,
-                            size: 400,
-                          ),
-                          fit: BoxFit.contain,
-                        );
-                      },
-                      errorBuilder: (_, _, _) => Image(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Image(
+                    image: GapixImageProvider(
+                      backend: widget.backend,
+                      id: widget.item.id,
+                      full: true,
+                      size: 2048,
+                      raw: rawFormat,
+                    ),
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    frameBuilder: (context, child, frame, sync) {
+                      if (frame != null || sync) return child;
+                      return Image(
                         image: GapixImageProvider(
                           backend: widget.backend,
                           id: widget.item.id,
                           size: 400,
                         ),
                         fit: BoxFit.contain,
+                      );
+                    },
+                    errorBuilder: (_, _, _) => Image(
+                      image: GapixImageProvider(
+                        backend: widget.backend,
+                        id: widget.item.id,
+                        size: 400,
+                      ),
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  if (motionReady)
+                    IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: _playingMotion ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: AspectRatio(
+                          aspectRatio: _motionCtrl!.value.aspectRatio,
+                          child: VideoPlayer(_motionCtrl!),
+                        ),
                       ),
                     ),
+                ],
+              ),
             ),
           ),
         ),

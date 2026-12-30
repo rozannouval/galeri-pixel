@@ -83,12 +83,14 @@ class AppSettings extends ChangeNotifier {
     dismissedUpdateTag = _prefs.getString('dismissedUpdateTag') ?? '';
     lastSeenVersion = _prefs.getString('lastSeenVersion') ?? '';
     onboardingDone = _prefs.getBool('onboardingDone') ?? false;
+    appLockEnabled = _prefs.getBool(_kAppLockEnabled) ?? false;
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
     lockedIds = (_prefs.getStringList('lockedIds') ?? const []).toSet();
     _blurred = (_prefs.getStringList('blurredPhotos') ?? const []).toSet();
   }
 
   static const String defaultHost = 'gapix';
+  static const String _kAppLockEnabled = 'appLockEnabled';
 
   static Future<AppSettings> load() async =>
       AppSettings(await SharedPreferences.getInstance());
@@ -145,6 +147,7 @@ class AppSettings extends ChangeNotifier {
   late String dismissedUpdateTag;
   late String lastSeenVersion;
   late bool onboardingDone;
+  late bool appLockEnabled;
   late Set<String> favorites;
   late Set<String> lockedIds;
 
@@ -281,6 +284,13 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  void setAppLockEnabled(bool value) {
+    if (appLockEnabled == value) return;
+    appLockEnabled = value;
+    _prefs.setBool(_kAppLockEnabled, value);
+    _changed();
+  }
+
   late Set<String> _blurred;
   bool isBlurred(String id) => _blurred.contains(id);
 
@@ -333,9 +343,11 @@ class AppSettings extends ChangeNotifier {
     final keepSeen = lastSeenVersion;
     final keepStar = starSeen;
     final keepOnboarding = onboardingDone;
+    final keepAppLock = appLockEnabled;
     await _prefs.clear();
     if (keepStar) await _prefs.setBool('starSeen', true);
     if (keepOnboarding) await _prefs.setBool('onboardingDone', true);
+    if (keepAppLock) await _prefs.setBool(_kAppLockEnabled, true);
     await _prefs.setStringList('favorites', keepFavs);
     await _prefs.setStringList('lockedIds', keepLocked);
     await _prefs.setStringList('blurredPhotos', _blurred.toList());

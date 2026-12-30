@@ -2,12 +2,22 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal atau Hotspot HP.** Lihat foto, putar video, edit gambar, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.9.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 4.0.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi atau Hotspot HP yang tepercaya. Share Live memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang baru di 3.9.0
+## Yang baru di 4.0.0
+
+- **Splash screen mulus tanpa kedip**: `HomeScreen` tidak lagi di-unmount saat animasi splash berakhir sehingga galeri tampil mulus tanpa refresh singkat.
+- **Kunci aplikasi opsional (Biometrik / Kunci perangkat)**: aktifkan di **Pengaturan → Keamanan → Kunci galeri saat dibuka**. Galeri akan terkunci otomatis saat dibuka kembali setelah ditinggalkan di latar belakang lebih dari 10 detik.
+- **Pemutar video lebih rapi**: gradasi bawah menyatu mulus hingga tepi layar tanpa potongan gelap, serta bilah kontrol 2 baris ringkas dan nyaman di layar sempit maupun lanskap.
+- **Live Photo otomatis putar sekali**: saat pertama kali dibuka, Live Photo otomatis berputar satu kali lalu kembali ke foto asli yang tajam (ketuk tombol **LIVE** untuk memutar ulang). Foto yang diburamkan tetap terlindungi.
+- **Editor foto & video M3 Expressive tanpa border putih**: desain ulang lebih responsif (`RepaintBoundary`), bar transformasi cepat fokus di tab **Pangkas**, dan seluruh opsi aktif ditandai warna tonal + morphing sudut tanpa garis tepi putih.
+- **Persiapan awal 5 langkah**: tambahan slide izin **Notifikasi** lengkap dengan animasi vektor M3 Expressive, penghapusan tombol **Lewati**, serta ajakan **Suka dengan proyek ini?** tanpa label "(Opsional)".
+- **Polish navbar, header & Pengaturan**: navbar melayang otomatis tersembunyi saat menggulir ke bawah, tombol Cari/Pengaturan tonal lebih rapi, titik indikator hijau pada **Live aktif**, header tanggal modern tanpa serif, serta kartu **Suka menggunakan Gapix?** di Pengaturan dengan logo **GitHub** dan ikon **Bintang**.
+
+## Sebelumnya di 3.9.0
 
 - Tekan lama satu foto dan pilih foto lainnya, lalu ketuk **Buramkan gambar**. Ketuk **Perjelas** saat melihat foto untuk membatalkannya. Pilihan tersimpan saat Gapix ditutup.
 - **Sampah** kini berada di ujung kanan bilah seleksi. Pada Android 10, tombol ini tetap bertuliskan **Hapus**.
@@ -60,7 +70,7 @@ Video disimpan sebagai salinan MP4 (H.264, sisi panjang maksimal 1920 piksel, au
 Bandingkan SHA-256 berkas yang diunduh dengan nilai yang tercantum di GitHub Releases.
 
 ```powershell
-Get-FileHash .\Gapix-3.9.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-4.0.0.apk -Algorithm SHA256
 ```
 
 ## Status pengujian

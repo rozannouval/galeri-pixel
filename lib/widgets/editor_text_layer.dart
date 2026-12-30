@@ -363,8 +363,8 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
     final scheme = Theme.of(context).colorScheme;
     final hasText = widget.captions.isNotEmpty;
     final pillBg = scheme.surfaceContainerHigh;
-    final activePill = scheme.secondaryContainer;
-    final onActivePill = scheme.onSecondaryContainer;
+    final activePill = scheme.primaryContainer;
+    final onActivePill = scheme.onPrimaryContainer;
     final accent = scheme.tertiaryContainer;
     final onAccent = scheme.onTertiaryContainer;
 
@@ -472,10 +472,6 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: pillBg,
-                              border: Border.all(
-                                color: scheme.outlineVariant,
-                                width: 1.2,
-                              ),
                             ),
                             child: Icon(
                               captionAlignIcon(_active.align),
@@ -504,20 +500,17 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                                   widget.onChanged();
                                 },
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 160),
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected ? activePill : pillBg,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: selected
-                                        ? Border.all(
-                                            color: scheme.primary,
-                                            width: 1.2,
-                                          )
-                                        : null,
+                                    borderRadius: BorderRadius.circular(
+                                      selected ? 22 : 16,
+                                    ),
                                   ),
                                   child: Text(
                                     f.name,
@@ -566,32 +559,42 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                                 _active.color = c;
                                 widget.onChanged();
                               },
-                              child: Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: c,
-                                  border: Border.all(
-                                    color: _active.color.toARGB32() ==
-                                            c.toARGB32()
-                                        ? scheme.primary
-                                        : scheme.outlineVariant,
-                                    width: _active.color.toARGB32() ==
-                                            c.toARGB32()
-                                        ? 3
-                                        : 1.5,
+                              child: AnimatedScale(
+                                scale: _active.color.toARGB32() == c.toARGB32()
+                                    ? 1.14
+                                    : 1.0,
+                                duration: const Duration(milliseconds: 160),
+                                curve: Curves.easeOutCubic,
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: c,
+                                    boxShadow:
+                                        _active.color.toARGB32() == c.toARGB32()
+                                        ? [
+                                            BoxShadow(
+                                              color: scheme.primary.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                              blurRadius: 8,
+                                              spreadRadius: 1,
+                                            ),
+                                          ]
+                                        : null,
                                   ),
+                                  child:
+                                      _active.color.toARGB32() == c.toARGB32()
+                                      ? Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                          color: c.computeLuminance() < 0.35
+                                              ? Colors.white
+                                              : Colors.black,
+                                        )
+                                      : null,
                                 ),
-                                child: _active.color.toARGB32() == c.toARGB32()
-                                    ? Icon(
-                                        Icons.check_rounded,
-                                        size: 18,
-                                        color: c.computeLuminance() < 0.35
-                                            ? Colors.white
-                                            : Colors.black,
-                                      )
-                                    : null,
                               ),
                             ),
                           ),
@@ -712,9 +715,6 @@ class StraightenRuler extends StatelessWidget {
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.5),
-          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: CustomPaint(

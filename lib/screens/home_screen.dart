@@ -989,15 +989,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         bottom: bottomPad + 14,
                         child: _picked.isNotEmpty
                             ? Center(child: _buildSelectionBar(scheme))
-                            : FloatingNavBar(
-                                showLabels: widget.settings.navLabels,
-                                glass:
-                                    widget.settings.style == VisualStyle.glass,
-                                items: _navItems,
-                                selectedIndex: _tab.index,
-                                pageController: _pageController,
-                                onSelect: (i) =>
-                                    _navigate(_GalleryTab.values[i]),
+                            : IgnorePointer(
+                                ignoring: !_chromeVisible,
+                                child: AnimatedSlide(
+                                  offset: _chromeVisible
+                                      ? Offset.zero
+                                      : const Offset(0, 1.6),
+                                  duration: const Duration(milliseconds: 220),
+                                  curve: Curves.easeOutCubic,
+                                  child: AnimatedOpacity(
+                                    opacity: _chromeVisible ? 1.0 : 0.0,
+                                    duration: const Duration(milliseconds: 180),
+                                    child: FloatingNavBar(
+                                      showLabels: widget.settings.navLabels,
+                                      glass:
+                                          widget.settings.style ==
+                                          VisualStyle.glass,
+                                      items: _navItems,
+                                      selectedIndex: _tab.index,
+                                      pageController: _pageController,
+                                      onSelect: (i) =>
+                                          _navigate(_GalleryTab.values[i]),
+                                    ),
+                                  ),
+                                ),
                               ),
                       ),
                   ],
@@ -1271,17 +1286,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: textTheme.headlineMedium,
             ),
           ),
-          IconButton(
+          IconButton.filledTonal(
             tooltip: 'Cari',
+            style: IconButton.styleFrom(
+              backgroundColor: scheme.surfaceContainerHigh,
+              foregroundColor: scheme.onSurfaceVariant,
+            ),
             onPressed: () => setState(() => _searching = true),
             icon: const Icon(Icons.search_rounded),
           ),
-          IconButton(
+          const SizedBox(width: 4),
+          IconButton.filledTonal(
             tooltip: 'Pengaturan',
+            style: IconButton.styleFrom(
+              backgroundColor: scheme.surfaceContainerHigh,
+              foregroundColor: scheme.onSurfaceVariant,
+            ),
             onPressed: _openSettings,
             icon: const Icon(Icons.settings_outlined),
           ),
-          const SizedBox(width: 2),
+          const SizedBox(width: 6),
           if (MediaQuery.sizeOf(context).width < 370)
             IconButton.filledTonal(
               tooltip: _session.isOnline ? 'Live aktif' : 'Share Live',
@@ -1297,12 +1321,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               radius: 32,
               child: TextButton.icon(
                 onPressed: _allowed ? _openShareSheet : null,
-                icon: Icon(
-                  _session.isOnline
-                      ? Icons.wifi_tethering_rounded
-                      : Icons.sensors_rounded,
-                  size: 19,
-                ),
+                icon: _session.isOnline
+                    ? Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF10B981),
+                          shape: BoxShape.circle,
+                        ),
+                      )
+                    : const Icon(Icons.sensors_rounded, size: 19),
                 label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
               ),
             )
@@ -1319,12 +1347,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 minimumSize: const Size(0, 42),
               ),
               onPressed: _allowed ? _openShareSheet : null,
-              icon: Icon(
-                _session.isOnline
-                    ? Icons.wifi_tethering_rounded
-                    : Icons.sensors_rounded,
-                size: 19,
-              ),
+              icon: _session.isOnline
+                  ? Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF34D399),
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  : const Icon(Icons.sensors_rounded, size: 19),
               label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
             ),
         ],

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/home_screen.dart';
@@ -8,9 +9,10 @@ import 'gapix_logo.dart';
 
 /// Root entry gate:
 /// - First launch (`!settings.onboardingDone`): shows [OnboardingScreen] first (no splash before it).
-/// - On completion or subsequent launches: mounts [HomeScreen] at fixed 1.0 scale and runs a
-///   seamless icon-only splash transition where [GapixLogo] glides smoothly onto the exact
-///   navbar logo position and crossfades with zero jump or flicker.
+/// - On completion or subsequent launches: mounts [HomeScreen] ONCE permanently (no conditional
+///   Opacity wrapper, preventing unmount/remount blink) and runs a smooth icon-only splash overlay
+///   above it where [GapixLogo] glides onto the exact navbar logo position and crossfades cleanly.
+/// - When `settings.appLockEnabled` is on, gates access behind biometric / device-lock auth.
 class GapixEntryGate extends StatefulWidget {
   const GapixEntryGate({
     super.key,
@@ -28,7 +30,7 @@ class GapixEntryGate extends StatefulWidget {
 }
 
 class _GapixEntryGateState extends State<GapixEntryGate>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey _stackKey = GlobalKey();
   final GlobalKey _logoKey = GlobalKey();
 
@@ -42,12 +44,17 @@ class _GapixEntryGateState extends State<GapixEntryGate>
   bool _splashDone = false;
   bool _navbarRevealed = false;
 
+  bool _appLocked = false;
+  bool _authenticating = false;
+  DateTime? _pausedAt;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.settings.addListener(_onSettings);
     _controller.addListener(() {
-      final revealNow = _controller.value >= 0.90;
+      final revealNow = _controller.value >= 0.84;
       if (revealNow != _navbarRevealed && mounted) {
         setState(() => _navbarRevealed = revealNow);
       }
@@ -58,18 +65,63 @@ class _GapixEntryGateState extends State<GapixEntryGate>
           _navbarRevealed = true;
           _splashDone = true;
         });
+        if (_appLocked) _promptUnlock();
       }
     });
     if (widget.settings.onboardingDone) {
+      _appLocked = widget.settings.appLockEnabled;
       _scheduleSplashStart();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.settings.removeListener(_onSettings);
     _controller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      if (!_authenticating &&
+          widget.settings.onboardingDone &&
+          widget.settings.appLockEnabled) {
+        _pausedAt = DateTime.now();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (pausedAt != null &&
+          !_authenticating &&
+          widget.settings.onboardingDone &&
+          widget.settings.appLockEnabled &&
+          DateTime.now().difference(pausedAt) > const Duration(seconds: 10)) {
+        if (mounted) {
+          setState(() => _appLocked = true);
+          _promptUnlock();
+        }
+      }
+    }
+  }
+
+  Future<void> _promptUnlock() async {
+    if (_authenticating || !_appLocked || !mounted) return;
+    setState(() => _authenticating = true);
+    try {
+      final ok = await widget.backend.authenticate(
+        title: 'Buka Gapix',
+        subtitle: 'Verifikasi identitas untuk masuk ke galeri',
+      );
+      if (ok && mounted) {
+        setState(() => _appLocked = false);
+      }
+    } on PlatformException {
+      // Keep locked; user can tap "Buka Kunci" to retry.
+    } finally {
+      if (mounted) setState(() => _authenticating = false);
+    }
   }
 
   void _onSettings() {
@@ -79,8 +131,11 @@ class _GapixEntryGateState extends State<GapixEntryGate>
         _splashStarted = false;
         _splashDone = false;
         _navbarRevealed = false;
+        _appLocked = false;
         _targetRect = null;
         _controller.reset();
+      } else if (!widget.settings.appLockEnabled) {
+        _appLocked = false;
       }
     });
   }
@@ -91,6 +146,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
       _splashStarted = false;
       _splashDone = false;
       _navbarRevealed = false;
+      _appLocked = widget.settings.appLockEnabled;
       _targetRect = null;
       _controller.reset();
     });
@@ -132,30 +188,68 @@ class _GapixEntryGateState extends State<GapixEntryGate>
     }
 
     final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final topPad = MediaQuery.paddingOf(context).top;
 
     return Stack(
       key: _stackKey,
       fit: StackFit.expand,
       children: [
-        // Keep HomeScreen at fixed 1.0 layout scale so navbar logo RenderBox coordinates never shift.
-        AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            if (_splashDone) return child!;
-            final reveal = Curves.easeOutCubic.transform(
-              ((_controller.value - 0.42) / 0.46).clamp(0.0, 1.0),
-            );
-            return Opacity(opacity: reveal, child: child);
-          },
-          child: HomeScreen(
-            backend: widget.backend,
-            settings: widget.settings,
-            checkUpdates: widget.checkUpdates,
-            logoKey: _logoKey,
-            hideNavbarLogo: !_navbarRevealed,
-          ),
+        // HomeScreen stays permanently mounted at the exact same tree position with NO Opacity
+        // wrapper so ending the splash never unmounts/remounts HomeScreenState.
+        HomeScreen(
+          backend: widget.backend,
+          settings: widget.settings,
+          checkUpdates: widget.checkUpdates,
+          logoKey: _logoKey,
+          hideNavbarLogo: !_navbarRevealed && !_appLocked,
         ),
+        if (_appLocked)
+          Positioned.fill(
+            child: ColoredBox(
+              color: scheme.surface,
+              child: SafeArea(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const GapixLogo(size: 84),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Gapix Terkunci',
+                          textAlign: TextAlign.center,
+                          style: textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Verifikasi biometrik atau kunci layar untuk membuka galeri Anda.',
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 26),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                          ),
+                          onPressed: _authenticating ? null : _promptUnlock,
+                          icon: const Icon(Icons.fingerprint_rounded),
+                          label: const Text('Buka Kunci'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (!_splashDone)
           IgnorePointer(
             child: LayoutBuilder(
@@ -167,26 +261,31 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                   width: startSize,
                   height: startSize,
                 );
-                final endRect =
-                    _targetRect ?? Rect.fromLTWH(12, topPad + 8, 42, 42);
+                final endRect = _appLocked
+                    ? Rect.fromCenter(
+                        center: Offset(size.width / 2, size.height / 2 - 58),
+                        width: 84,
+                        height: 84,
+                      )
+                    : (_targetRect ?? Rect.fromLTWH(12, topPad + 8, 42, 42));
 
                 return AnimatedBuilder(
                   animation: _controller,
                   builder: (context, _) {
                     final t = _controller.value;
                     final popIn = Curves.easeOutBack.transform(
-                      (t / 0.24).clamp(0.0, 1.0),
+                      (t / 0.24).clamp(0.0, 1.0).toDouble(),
                     );
                     final flyT = Curves.easeInOutCubicEmphasized.transform(
-                      ((t - 0.34) / 0.56).clamp(0.0, 1.0),
+                      ((t - 0.30) / 0.56).clamp(0.0, 1.0).toDouble(),
                     );
-                    final backdropOpacity =
+                    final bgOpacity =
                         1.0 -
                         Curves.easeOutCubic.transform(
-                          ((t - 0.42) / 0.46).clamp(0.0, 1.0),
+                          ((t - 0.30) / 0.54).clamp(0.0, 1.0).toDouble(),
                         );
-                    final logoCrossfade = t >= 0.90
-                        ? 1.0 - ((t - 0.90) / 0.10).clamp(0.0, 1.0)
+                    final logoCrossfade = t >= 0.84
+                        ? 1.0 - ((t - 0.84) / 0.16).clamp(0.0, 1.0).toDouble()
                         : 1.0;
                     final rect =
                         Rect.lerp(startRect, endRect, flyT) ?? endRect;
@@ -195,9 +294,9 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                     return Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (backdropOpacity > 0.005)
+                        if (bgOpacity > 0.005)
                           Opacity(
-                            opacity: backdropOpacity,
+                            opacity: bgOpacity,
                             child: ColoredBox(color: scheme.surface),
                           ),
                         Positioned.fromRect(

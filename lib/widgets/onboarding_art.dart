@@ -524,3 +524,164 @@ class _CelebrationPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CelebrationPainter old) => old.phase != phase;
 }
+
+/// Slide 3: M3 Expressive animated notification bell, pulsing halo rings, and floating status pill.
+class NotificationStage extends StatefulWidget {
+  const NotificationStage({super.key, required this.granted});
+  final bool granted;
+
+  @override
+  State<NotificationStage> createState() => _NotificationStageState();
+}
+
+class _NotificationStageState extends State<NotificationStage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2800),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 240,
+      height: 204,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) {
+          final phase = _c.value * 2 * math.pi;
+          final swing = math.sin(phase) * (widget.granted ? 0.06 : 0.14);
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: const Size(240, 204),
+                painter: _NotificationPainter(
+                  t: _c.value,
+                  phase: phase,
+                  granted: widget.granted,
+                  scheme: scheme,
+                ),
+              ),
+              Transform.rotate(
+                angle: swing,
+                alignment: const Alignment(0, -0.6),
+                child: Container(
+                  width: 82,
+                  height: 82,
+                  decoration: BoxDecoration(
+                    color: widget.granted
+                        ? scheme.primaryContainer
+                        : scheme.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Icon(
+                    widget.granted
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_outlined,
+                    size: 42,
+                    color: widget.granted
+                        ? scheme.onPrimaryContainer
+                        : scheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 28 + math.sin(phase) * 3,
+                right: 26,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: widget.granted
+                        ? scheme.primary
+                        : scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        widget.granted
+                            ? Icons.check_rounded
+                            : Icons.wifi_tethering_rounded,
+                        size: 14,
+                        color: widget.granted
+                            ? scheme.onPrimary
+                            : scheme.onSecondaryContainer,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        widget.granted ? 'Aktif' : 'Live',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: widget.granted
+                              ? scheme.onPrimary
+                              : scheme.onSecondaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _NotificationPainter extends CustomPainter {
+  const _NotificationPainter({
+    required this.t,
+    required this.phase,
+    required this.granted,
+    required this.scheme,
+  });
+
+  final double t;
+  final double phase;
+  final bool granted;
+  final ColorScheme scheme;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    canvas.drawPath(
+      _scallopPath(c, 74, 7, 10, phase * 0.45),
+      Paint()
+        ..color = (granted ? scheme.primaryContainer : scheme.tertiaryContainer)
+            .withValues(alpha: 0.42),
+    );
+    for (var i = 0; i < 2; i++) {
+      final wave = (t + i * 0.5) % 1.0;
+      final r = 46.0 + wave * 56.0;
+      final alpha = (1.0 - wave) * 0.42;
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = (granted ? scheme.primary : scheme.tertiary).withValues(
+            alpha: alpha,
+          )
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_NotificationPainter old) =>
+      old.t != t || old.granted != granted;
+}

@@ -1,5 +1,5 @@
-const String kAppVersion = '3.9.0';
-const String kAppBuild = '12';
+const String kAppVersion = '4.0.0';
+const String kAppBuild = '13';
 const String kAuthorName = 'Rozan Nouval';
 const String kCopyrightLine = '© 2026 Rozan Nouval · Dibuat oleh Rozan Nouval';
 const String kRepoUrl = 'https://github.com/rozannouval/galeri-pixel';
@@ -9,15 +9,24 @@ const String kLatestReleaseApi =
 /// Notes displayed once inside the "Yang Baru" bottom sheet after an update.
 const List<(String title, String body)> kWhatsNewItems = [
   (
-    'Buramkan foto',
-    'Pilih foto di galeri atau buka satu foto, lalu ketuk Buramkan. Efek hanya berlaku di tampilan Gapix. Berkas asli dan Share Live tetap jelas.',
+    'Splash & kunci aplikasi',
+    'Transisi splash screen kini mulus tanpa berkedip atau memuat ulang galeri. '
+    'Aktifkan Kunci galeri saat dibuka di Pengaturan → Keamanan untuk proteksi biometrik.',
   ),
   (
-    'Pemutar video',
-    'Geser bilah waktu selebar layar. Kontrol suara, kecepatan, tangkap frame, dan layar penuh kini berada di baris terpisah.',
+    'Pemutar video & Live Photo',
+    'Gradasi dan kontrol pemutar video diperbaiki agar menyatu rapi tanpa celah. '
+    'Live Photo kini otomatis berputar sekali saat pertama dibuka dan kembali ke foto asli.',
   ),
   (
-    'Pengaturan dan izin',
-    'Bagikan aplikasi, beri bintang, dan buka kebijakan privasi langsung di Pengaturan. Izin media diminta lewat dialog Android saat pertama kali digunakan.',
+    'Editor & tampilan M3 Expressive',
+    'Editor foto dan video tampil lebih bersih tanpa border putih pada item aktif, '
+    'bar transformasi fokus di tab Pangkas, navbar melayang tersembunyi otomatis saat menggulir, '
+    'dan header tanggal lebih modern.',
+  ),
+  (
+    'Persiapan awal & GitHub',
+    'Onboarding kini memiliki slide izin Notifikasi (5 langkah tanpa tombol Lewati). '
+    'Bagian Suka menggunakan Gapix di Pengaturan kini menampilkan logo GitHub dan ikon bintang.',
   ),
 ];

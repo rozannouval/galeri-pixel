@@ -1265,21 +1265,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                   onTap: () => setState(() => _tab = tab),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 9,
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(24),
-                      color: _tab == tab
-                          ? scheme.secondaryContainer
-                          : Colors.transparent,
+                      color: _tab == tab ? scheme.primary : Colors.transparent,
                     ),
                     child: Text(
                       label,
                       style: TextStyle(
                         color: _tab == tab
-                            ? scheme.onSecondaryContainer
+                            ? scheme.onPrimary
                             : scheme.onSurfaceVariant,
                         fontWeight: _tab == tab
                             ? FontWeight.w700
@@ -1343,15 +1342,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 color: Colors.black,
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: scheme.outlineVariant.withValues(
-                                    alpha: 0.45,
-                                  ),
-                                ),
+                                borderRadius: BorderRadius.circular(22),
                               ),
                               child: ClipRRect(
-                                borderRadius: BorderRadius.circular(24),
+                                borderRadius: BorderRadius.circular(22),
                                 child: LayoutBuilder(
                             builder: (context, constraints) {
                               final box = Size(
@@ -1621,21 +1615,20 @@ class _RoundTransformBtn extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
           width: 52,
           height: 48,
           decoration: BoxDecoration(
             color: active
-                ? scheme.secondaryContainer
+                ? scheme.primaryContainer
                 : scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(24),
-            border: active
-                ? Border.all(color: scheme.primary, width: 1.2)
-                : null,
+            borderRadius: BorderRadius.circular(active ? 24 : 18),
           ),
           child: Icon(
             icon,
-            color: active ? scheme.onSecondaryContainer : scheme.onSurface,
+            color: active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
             size: 22,
           ),
         ),
@@ -1682,17 +1675,16 @@ class _ExpressiveToolTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
                 width: 78,
                 height: 46,
                 decoration: BoxDecoration(
                   color: active
-                      ? scheme.secondaryContainer
+                      ? scheme.primaryContainer
                       : scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(14),
-                  border: active
-                      ? Border.all(color: scheme.primary, width: 1.2)
-                      : null,
+                  borderRadius: BorderRadius.circular(active ? 22 : 14),
                 ),
                 child: Stack(
                   alignment: Alignment.center,
@@ -1700,8 +1692,8 @@ class _ExpressiveToolTile extends StatelessWidget {
                     Icon(
                       icon,
                       color: active
-                          ? scheme.onSecondaryContainer
-                          : scheme.onSurface,
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
                       size: 22,
                     ),
                     if (dot)
@@ -1713,7 +1705,7 @@ class _ExpressiveToolTile extends StatelessWidget {
                           height: 6,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: scheme.tertiary,
+                            color: scheme.primary,
                           ),
                         ),
                       ),

@@ -66,15 +66,15 @@ class FloatingNavBar extends StatelessWidget {
                   child: Ink(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(50),
-                      color: scheme.surfaceContainerHighest.withValues(
-                        alpha: glass ? (dark ? .68 : .72) : .98,
+                      color: scheme.surfaceContainerHigh.withValues(
+                        alpha: glass ? (dark ? .68 : .72) : .96,
                       ),
-                      border: Border.all(
-                        color: glass
-                            ? (dark ? Colors.white24 : Colors.white54)
-                            : scheme.outlineVariant,
-                        width: .8,
-                      ),
+                      border: glass
+                          ? Border.all(
+                              color: dark ? Colors.white24 : Colors.white54,
+                              width: .8,
+                            )
+                          : null,
                       gradient: glass
                           ? LinearGradient(
                               begin: Alignment.topLeft,

@@ -7,6 +7,7 @@ import '../services/gallery_channel.dart';
 import '../services/update_checker.dart';
 import '../state/app_settings.dart';
 import '../widgets/gapix_logo.dart';
+import '../widgets/github_star_banner.dart';
 import '../widgets/glass.dart';
 import '../widgets/whats_new_sheet.dart';
 import 'legal_screen.dart';
@@ -161,14 +162,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Unduh Gapix untuk Android: $kRepoUrl/releases/latest',
                     ),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.star_outline_rounded),
-                    title: const Text('Suka menggunakan Gapix?'),
-                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  InkWell(
                     onTap: () async {
                       await widget.backend.openUrl(kRepoUrl);
                       await s.hideStar();
                     },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Center(
+                              child: GitHubMark(
+                                size: 22,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        'Suka menggunakan Gapix?',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.star_rounded,
+                                      size: 18,
+                                      color: scheme.tertiary,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Kunjungi GitHub & beri bintang untuk mendukung Gapix',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.open_in_new_rounded, size: 18),
+                        ],
+                      ),
+                    ),
                   ),
                   ListTile(
                     leading: const Icon(Icons.privacy_tip_outlined),
@@ -646,6 +709,37 @@ class _SecurityPage extends StatelessWidget {
     }
   }
 
+  Future<void> _toggleAppLock(BuildContext context, bool next) async {
+    try {
+      final can = await backend.canAuthenticate();
+      if (!can) {
+        if (context.mounted) {
+          _showToast(
+            context,
+            'Aktifkan kunci layar atau biometrik di Pengaturan HP terlebih dahulu.',
+          );
+        }
+        return;
+      }
+      final ok = await backend.authenticate(
+        title: next ? 'Aktifkan kunci aplikasi' : 'Nonaktifkan kunci aplikasi',
+        subtitle: 'Verifikasi identitas untuk mengubah kunci galeri',
+      );
+      if (!ok || !context.mounted) return;
+      settings.setAppLockEnabled(next);
+      _showToast(
+        context,
+        next
+            ? 'Kunci aplikasi diaktifkan.'
+            : 'Kunci aplikasi dinonaktifkan.',
+      );
+    } on PlatformException catch (e) {
+      if (context.mounted) {
+        _showToast(context, e.message ?? 'Autentikasi gagal.');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -660,6 +754,21 @@ class _SecurityPage extends StatelessWidget {
           builder: (context, _) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
+              _Section(
+                title: 'Kunci Aplikasi',
+                children: [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.fingerprint_rounded),
+                    title: const Text('Kunci galeri saat dibuka'),
+                    subtitle: const Text(
+                      'Minta biometrik atau kunci perangkat setiap kali membuka Gapix',
+                    ),
+                    value: settings.appLockEnabled,
+                    onChanged: (next) => _toggleAppLock(context, next),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               GlassPanel(
                 radius: 22,
                 child: Padding(
