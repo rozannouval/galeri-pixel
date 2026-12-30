@@ -31,6 +31,8 @@ class VideoPage extends StatefulWidget {
     required this.chromeVisible,
     required this.controlsBottom,
     required this.onToggleChrome,
+    this.playbackSpeed = 1.0,
+    this.loopVideo = false,
     this.onShowChrome,
     this.onAutoHide,
     this.onFullscreenChanged,
@@ -43,6 +45,8 @@ class VideoPage extends StatefulWidget {
   final AppSettings settings;
   final bool chromeVisible;
   final double controlsBottom;
+  final double playbackSpeed;
+  final bool loopVideo;
   final VoidCallback onToggleChrome;
   final VoidCallback? onShowChrome;
   final VoidCallback? onAutoHide;
@@ -57,16 +61,14 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   String? _error;
   bool _muted = false;
-  bool _loop = false;
   bool _landscape = false;
   bool _fillScreen = false;
   bool _scrubbing = false;
-  bool _sheetOpen = false;
   bool _capturing = false;
   bool _wasCompleted = false;
+  bool _restarting = false;
   double? _dragMs;
   int _lastSeekSentMs = 0;
-  double _speed = 1.0;
   bool _resumeOnForeground = false;
   String? _seekHint;
   bool _seekHintRight = false;
@@ -75,14 +77,12 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   Timer? _hideTimer;
   Timer? _hintTimer;
 
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
   static const _autoHideDelay = Duration(milliseconds: 3000);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loop = widget.settings.videoLoop;
     if (widget.active) _start();
   }
 
@@ -93,10 +93,21 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       _start();
     } else if (!widget.active && old.active) {
       _stop();
-    } else if (widget.chromeVisible && !old.chromeVisible) {
-      _scheduleHide();
-    } else if (!widget.chromeVisible && old.chromeVisible) {
-      _hideTimer?.cancel();
+    } else {
+      final c = _controller;
+      if (c != null && c.value.isInitialized) {
+        if (widget.playbackSpeed != old.playbackSpeed) {
+          c.setPlaybackSpeed(widget.playbackSpeed);
+        }
+        if (widget.loopVideo != old.loopVideo) {
+          c.setLooping(widget.loopVideo);
+        }
+      }
+      if (widget.chromeVisible && !old.chromeVisible) {
+        _scheduleHide();
+      } else if (!widget.chromeVisible && old.chromeVisible) {
+        _hideTimer?.cancel();
+      }
     }
   }
 
@@ -120,14 +131,14 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     final c = _controller;
     if (!widget.chromeVisible ||
         _scrubbing ||
-        _sheetOpen ||
+        _restarting ||
         c == null ||
         !c.value.isInitialized) {
       return;
     }
     if (!c.value.isPlaying) return;
     _hideTimer = Timer(_autoHideDelay, () {
-      if (!mounted || _scrubbing || _sheetOpen) return;
+      if (!mounted || _scrubbing || _restarting) return;
       final ctrl = _controller;
       if (ctrl != null && ctrl.value.isPlaying && widget.chromeVisible) {
         widget.onAutoHide?.call();
@@ -147,9 +158,9 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       await c.initialize();
       if (!mounted || _controller != c) return;
       c.addListener(_onPlayerUpdate);
-      await c.setLooping(_loop);
+      await c.setLooping(widget.loopVideo);
       await c.setVolume(_muted ? 0 : 1);
-      await c.setPlaybackSpeed(_speed);
+      await c.setPlaybackSpeed(widget.playbackSpeed);
       if (widget.settings.videoAutoplay) await c.play();
       if (mounted) {
         setState(() {});
@@ -224,9 +235,58 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  Future<void> _replayFromStart() async {
+    final c = _controller;
+    if (_restarting || c == null || !c.value.isInitialized) return;
+    _restarting = true;
+    _wasCompleted = false;
+    _hideTimer?.cancel();
+    try {
+      await c.pause();
+      await c.seekTo(Duration.zero);
+      await c.play();
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      if (!mounted || _controller != c) return;
+      final progressed =
+          c.value.isPlaying && !c.value.isCompleted && !c.value.isBuffering;
+      if (!progressed) {
+        final fresh = VideoPlayerController.contentUri(
+          Uri.parse(widget.item.uri),
+        );
+        try {
+          await fresh.initialize();
+          if (!mounted || _controller != c) {
+            await fresh.dispose();
+            return;
+          }
+          fresh.addListener(_onPlayerUpdate);
+          await fresh.setLooping(widget.loopVideo);
+          await fresh.setVolume(_muted ? 0 : 1);
+          await fresh.setPlaybackSpeed(widget.playbackSpeed);
+          await fresh.play();
+          setState(() {
+            _controller = fresh;
+            _dragMs = null;
+          });
+          c.removeListener(_onPlayerUpdate);
+          await c.dispose();
+        } catch (_) {
+          await fresh.dispose();
+        }
+      }
+    } catch (_) {
+    } finally {
+      _restarting = false;
+      if (mounted) {
+        setState(() {});
+        _scheduleHide();
+      }
+    }
+  }
+
   Future<void> _togglePlay() async {
     final c = _controller;
-    if (c == null || !c.value.isInitialized) return;
+    if (c == null || !c.value.isInitialized || _restarting) return;
     if (c.value.isPlaying) {
       await c.pause();
       _hideTimer?.cancel();
@@ -236,9 +296,8 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
           c.value.isCompleted ||
           (totalMs > 0 && c.value.position.inMilliseconds >= totalMs - 300);
       if (atEnd) {
-        _wasCompleted = false;
-        await c.seekTo(Duration.zero);
-        if (!mounted || _controller != c) return;
+        await _replayFromStart();
+        return;
       }
       await c.play();
       _scheduleHide();
@@ -289,82 +348,6 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
       if (mounted) setState(() => _seekHint = null);
     });
     _scheduleHide();
-  }
-
-  Future<void> _openPlaybackOptions(VideoPlayerController c) async {
-    _sheetOpen = true;
-    _hideTimer?.cancel();
-    try {
-      await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        builder: (ctx) {
-          return StatefulBuilder(
-            builder: (ctx, setModalState) {
-              final scheme = Theme.of(ctx).colorScheme;
-              return SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Opsi pemutaran',
-                        style: Theme.of(ctx).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Kecepatan',
-                        style: Theme.of(ctx).textTheme.labelLarge
-                            ?.copyWith(color: scheme.primary),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final s in _speeds)
-                            ChoiceChip(
-                              label: Text(
-                                '${s == s.roundToDouble() ? s.toInt() : s}x',
-                              ),
-                              selected: (_speed - s).abs() < 0.01,
-                              onSelected: (_) {
-                                setState(() => _speed = s);
-                                setModalState(() {});
-                                c.setPlaybackSpeed(s);
-                              },
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Material(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(18),
-                        clipBehavior: Clip.antiAlias,
-                        child: SwitchListTile(
-                          title: const Text('Ulangi video'),
-                          value: _loop,
-                          onChanged: (v) {
-                            setState(() => _loop = v);
-                            setModalState(() {});
-                            c.setLooping(v);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      _sheetOpen = false;
-      _scheduleHide();
-    }
   }
 
   @override
@@ -517,13 +500,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                       (total > 0 &&
                           v.position.inMilliseconds >= total - 300 &&
                           !v.isPlaying);
-                  final speedLabel = _speed == _speed.roundToDouble()
-                      ? '${_speed.toInt()}x'
-                      : '${_speed}x';
 
                   return Stack(
                     children: [
-                      if (v.isBuffering && !_scrubbing)
+                      if ((v.isBuffering && !_scrubbing && !ended && v.isPlaying) ||
+                          _restarting)
                         const Center(
                           child: IgnorePointer(
                             child: SizedBox(
@@ -545,10 +526,8 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                             curve: Curves.easeInOut,
                             child: Stack(
                               children: [
-                                // Compact expressive center controls: -10s / Play / +10s
+                                // True dead-center controls: -10s / Play / +10s
                                 Positioned.fill(
-                                  top: MediaQuery.paddingOf(context).top + 52,
-                                  bottom: widget.controlsBottom + 78,
                                   child: Center(
                                     child: AnimatedScale(
                                       scale: widget.chromeVisible ? 1.0 : 0.92,
@@ -776,28 +755,6 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                           _muted
                                               ? Icons.volume_off_rounded
                                               : Icons.volume_up_rounded,
-                                        ),
-                                      ),
-                                      TextButton(
-                                        style: TextButton.styleFrom(
-                                          minimumSize: const Size(36, 36),
-                                          maximumSize: const Size(48, 36),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
-                                          ),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        onPressed: () =>
-                                            _openPlaybackOptions(c),
-                                        child: Text(
-                                          speedLabel,
-                                          maxLines: 1,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
                                         ),
                                       ),
                                       IconButton(

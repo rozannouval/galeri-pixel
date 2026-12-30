@@ -174,14 +174,18 @@ class AlbumGroup {
   const AlbumGroup({
     required this.path,
     required this.name,
-    required this.cover,
+    this.cover,
     required this.count,
+    this.isFavorite = false,
+    this.isCustom = false,
   });
 
   final String path;
   final String name;
-  final MediaItem cover;
+  final MediaItem? cover;
   final int count;
+  final bool isFavorite;
+  final bool isCustom;
 }
 
 class DetailSection {

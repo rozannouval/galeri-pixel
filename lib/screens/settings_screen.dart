@@ -543,6 +543,58 @@ class _AppearancePage extends StatelessWidget {
                       onSelectionChanged: (v) => s.setGridSize(v.first),
                     ),
                   ),
+                  _Block(
+                    title: 'Tata letak grid',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<GridLayout>(
+                            showSelectedIcon: false,
+                            segments: [
+                              for (final l in GridLayout.values)
+                                ButtonSegment(value: l, label: Text(l.label)),
+                            ],
+                            selected: {s.gridLayout},
+                            onSelectionChanged: (v) =>
+                                s.setGridLayout(v.first),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          s.gridLayout.description,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _Block(
+                    title: 'Tampilan folder',
+                    child: SegmentedButton<FolderViewMode>(
+                      showSelectedIcon: false,
+                      segments: [
+                        for (final m in FolderViewMode.values)
+                          ButtonSegment(
+                            value: m,
+                            icon: Icon(
+                              m == FolderViewMode.grid
+                                  ? Icons.grid_view_rounded
+                                  : Icons.view_list_rounded,
+                              size: 18,
+                            ),
+                            label: Text(m.label),
+                          ),
+                      ],
+                      selected: {s.folderView},
+                      onSelectionChanged: (v) => s.setFolderView(v.first),
+                    ),
+                  ),
                   SwitchListTile(
                     title: const Text('Tampilkan durasi video'),
                     subtitle: const Text('Lencana durasi di pojok kotak video'),

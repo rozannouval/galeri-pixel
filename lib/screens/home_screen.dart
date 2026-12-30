@@ -3,6 +3,7 @@ import '../widgets/glass.dart';
 import '../widgets/collage_screen.dart';
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -82,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   final DateFormat _dayFmt = DateFormat('EEE, d MMM yyyy', 'id_ID');
   final DateFormat _monthFmt = DateFormat('MMMM yyyy', 'id_ID');
+  final DateFormat _shortMonthFmt = DateFormat('MMM yyyy', 'id_ID');
 
   AppSettings get s => widget.settings;
 
@@ -350,6 +352,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   List<FolderOption> _folderOptions() {
     final counts = <String, int>{};
+    for (final folder in s.customFolders) {
+      counts[folder] = 0;
+    }
     for (final m in _all) {
       counts[m.album] = (counts[m.album] ?? 0) + 1;
     }
@@ -374,7 +379,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final inFavorites = effectiveAlbum == _favoritesAlbum;
     final items = <MediaItem>[];
     final albumMap = <String, AlbumGroup>{};
-    MediaItem? favCover;
     var favCount = 0;
 
     for (final item in _all) {
@@ -387,7 +391,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       if (isAlbumOverview) {
         if (s.isFavorite(item.id)) {
-          favCover ??= item;
           favCount++;
         }
         final existing = albumMap[item.album];
@@ -414,6 +417,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       items.add(item);
     }
 
+    if (isAlbumOverview) {
+      for (final folder in s.customFolders) {
+        if (!albumMap.containsKey(folder)) {
+          final name = _albumDisplayName(folder);
+          if (q.isEmpty || '$name $folder'.toLowerCase().contains(q)) {
+            albumMap[folder] = AlbumGroup(
+              path: folder,
+              name: name,
+              cover: null,
+              count: 0,
+              isCustom: true,
+            );
+          }
+        }
+      }
+    }
+
     switch (s.sort) {
       case SortMode.terbaru:
         break;
@@ -423,17 +443,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         items.sort(
           (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
         );
+      case SortMode.namaZ:
+        items.sort(
+          (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+        );
       case SortMode.terbesar:
         items.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
+      case SortMode.terkecil:
+        items.sort((a, b) => a.sizeBytes.compareTo(b.sizeBytes));
     }
 
     final groups = <AlbumGroup>[
-      if (favCover != null)
+      if (isAlbumOverview)
         AlbumGroup(
           path: _favoritesAlbum,
           name: 'Favorit',
-          cover: favCover,
+          cover: null,
           count: favCount,
+          isFavorite: true,
         ),
       ...albumMap.values,
     ];
@@ -472,51 +499,105 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         rows.add(
           GalleryRow.album(
             indices: List<int>.generate(end - i, (j) => i + j),
-            dateMs: f.albums[i].cover.dateMs,
+            dateMs: f.albums[i].cover?.dateMs ?? 0,
           ),
         );
       }
     } else {
       final grouped = s.sort.byDate && s.group != GroupMode.tanpa;
-      final fmt = s.group == GroupMode.bulan ? _monthFmt : _dayFmt;
-      Object? currentKey;
-      var currentIds = <String>[];
-      var currentRow = <int>[];
-      var rowDate = 0;
+      final useMosaic = s.gridLayout == GridLayout.mosaik && cols >= 3;
+      final mosaicSize = 1 + 2 * (cols - 2);
+      var mosaicParity = 0;
 
-      void flush() {
-        if (currentRow.isNotEmpty) {
-          rows.add(GalleryRow.media(indices: currentRow, dateMs: rowDate));
-          currentRow = <int>[];
+      String headerLabel(DateTime d) => switch (s.group) {
+        GroupMode.hari => _dayFmt.format(d),
+        GroupMode.minggu => () {
+          final start = DateTime(d.year, d.month, d.day - (d.weekday - 1));
+          final end = start.add(const Duration(days: 6));
+          if (start.month == end.month && start.year == end.year) {
+            return '${start.day}–${end.day} ${_shortMonthFmt.format(end)}';
+          }
+          return '${start.day} ${_shortMonthFmt.format(start)} – ${end.day} ${_shortMonthFmt.format(end)}';
+        }(),
+        GroupMode.bulan => _monthFmt.format(d),
+        GroupMode.tahun => '${d.year}',
+        GroupMode.tanpa => '',
+      };
+
+      int groupKey(DateTime d) => switch (s.group) {
+        GroupMode.hari => d.year * 10000 + d.month * 100 + d.day,
+        GroupMode.minggu => () {
+          final start = DateTime(d.year, d.month, d.day - (d.weekday - 1));
+          return start.year * 10000 + start.month * 100 + start.day;
+        }(),
+        GroupMode.bulan => d.year * 100 + d.month,
+        GroupMode.tahun => d.year,
+        GroupMode.tanpa => 0,
+      };
+
+      void emitItems(List<int> bucket) {
+        var pos = 0;
+        var wantMosaic = true;
+        while (pos < bucket.length) {
+          final remaining = bucket.length - pos;
+          if (useMosaic && wantMosaic && remaining >= mosaicSize) {
+            final slice = bucket.sublist(pos, pos + mosaicSize);
+            rows.add(
+              GalleryRow.mosaic(
+                indices: slice,
+                bigOnLeft: mosaicParity.isEven,
+                dateMs: f.items[slice.first].dateMs,
+              ),
+            );
+            mosaicParity++;
+            pos += mosaicSize;
+            wantMosaic = false;
+          } else {
+            final take = remaining < cols ? remaining : cols;
+            final slice = bucket.sublist(pos, pos + take);
+            rows.add(
+              GalleryRow.media(
+                indices: slice,
+                dateMs: f.items[slice.first].dateMs,
+              ),
+            );
+            pos += take;
+            wantMosaic = true;
+          }
         }
       }
 
-      for (var i = 0; i < f.items.length; i++) {
-        final item = f.items[i];
-        if (grouped) {
+      if (!grouped) {
+        emitItems(List<int>.generate(f.items.length, (i) => i));
+      } else {
+        Object? currentKey;
+        var currentIds = <String>[];
+        var currentBucket = <int>[];
+
+        for (var i = 0; i < f.items.length; i++) {
+          final item = f.items[i];
           final d = item.date;
-          final k = s.group == GroupMode.bulan
-              ? d.year * 100 + d.month
-              : d.year * 10000 + d.month * 100 + d.day;
+          final k = groupKey(d);
           if (k != currentKey) {
-            flush();
+            if (currentBucket.isNotEmpty) {
+              emitItems(currentBucket);
+              currentBucket = <int>[];
+            }
             currentKey = k;
             currentIds = <String>[];
             rows.add(
               GalleryRow.header(
-                label: fmt.format(d),
+                label: headerLabel(d),
                 ids: currentIds,
                 dateMs: item.dateMs,
               ),
             );
           }
           currentIds.add(item.id);
+          currentBucket.add(i);
         }
-        if (currentRow.isEmpty) rowDate = item.dateMs;
-        currentRow.add(i);
-        if (currentRow.length == cols) flush();
+        if (currentBucket.isNotEmpty) emitItems(currentBucket);
       }
-      flush();
     }
 
     _rowCache[tab] = (
@@ -567,11 +648,168 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final ok = await widget.backend.moveItems(ids, dest);
       if (!mounted) return;
       if (ok) {
+        s.addCustomFolder(dest);
         setState(() => _picked.clear());
         await _loadMedia();
         _showMessage('Dipindahkan ke $dest');
       } else {
         _showMessage('Pemindahan dibatalkan.');
+      }
+    } on PlatformException catch (e) {
+      _showMessage(e.message ?? 'Gagal memindahkan berkas.');
+    }
+  }
+
+  Future<void> _createNewFolderDialog() async {
+    final controller = TextEditingController();
+    String? error;
+    final created = await showDialog<String>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setLocal) => AlertDialog(
+          title: const Text('Buat folder baru'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: 'Contoh: Liburan',
+              prefixText: 'Pictures/',
+              errorText: error,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) => setLocal(() => error = null),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final name = controller.text.trim();
+                if (name.isEmpty ||
+                    name.startsWith('.') ||
+                    name.contains('/') ||
+                    name.contains('\\') ||
+                    name.contains('..')) {
+                  setLocal(() => error = 'Nama folder tidak valid');
+                  return;
+                }
+                Navigator.pop(dCtx, 'Pictures/$name/');
+              },
+              child: const Text('Buat folder'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (created == null || !mounted) return;
+    s.addCustomFolder(created);
+    _showMessage('Folder ${_albumDisplayName(created)} dibuat.');
+  }
+
+  Future<void> _addItemsToCurrentFolder() async {
+    final dest = _album;
+    if (dest.isEmpty || dest == _favoritesAlbum) return;
+    final candidates = _all
+        .where((m) => !s.isLocked(m.id) && m.album != dest)
+        .toList();
+    if (candidates.isEmpty) {
+      _showMessage('Semua media sudah berada di folder ini.');
+      return;
+    }
+    final chosen = <String>{};
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.68,
+          minChildSize: 0.4,
+          maxChildSize: 0.92,
+          builder: (ctx, scroll) => Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Tambah ke ${_albumDisplayName(dest)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(ctx).textTheme.titleLarge,
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: chosen.isEmpty
+                          ? null
+                          : () => Navigator.pop(ctx, true),
+                      child: Text('Pindahkan (${chosen.length})'),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  controller: scroll,
+                  itemCount: candidates.length,
+                  itemBuilder: (ctx, i) {
+                    final item = candidates[i];
+                    final sel = chosen.contains(item.id);
+                    return CheckboxListTile(
+                      value: sel,
+                      onChanged: (_) => setLocal(() {
+                        if (sel) {
+                          chosen.remove(item.id);
+                        } else {
+                          chosen.add(item.id);
+                        }
+                      }),
+                      secondary: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 46,
+                          height: 46,
+                          child: s.isBlurred(item.id)
+                              ? PrivacyBlur(id: item.id, backend: widget.backend)
+                              : Image(
+                                  image: GapixImageProvider(
+                                    backend: widget.backend,
+                                    id: item.id,
+                                    size: 160,
+                                  ),
+                                  fit: BoxFit.cover,
+                                  gaplessPlayback: true,
+                                ),
+                        ),
+                      ),
+                      title: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(item.albumName),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || chosen.isEmpty || !mounted) return;
+    try {
+      final ok = await widget.backend.moveItems(chosen.toList(), dest);
+      if (!mounted) return;
+      if (ok) {
+        s.addCustomFolder(dest);
+        await _loadMedia();
+        _showMessage('${chosen.length} item dipindahkan ke ${_albumDisplayName(dest)}.');
       }
     } on PlatformException catch (e) {
       _showMessage(e.message ?? 'Gagal memindahkan berkas.');
@@ -859,10 +1097,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     activeFiltered.items,
                                     allSelected,
                                   ),
-                                  if (_update != null &&
-                                      _picked.isEmpty &&
-                                      !_searching)
-                                    _buildUpdateBanner(scheme, _update!),
+                                  if (_update != null && !_searching)
+                                    IgnorePointer(
+                                      ignoring: _picked.isNotEmpty,
+                                      child: _buildUpdateBanner(
+                                        scheme,
+                                        _update!,
+                                      ),
+                                    ),
                                   if (!_full && !_busy)
                                     Padding(
                                       padding: const EdgeInsets.fromLTRB(
@@ -907,6 +1149,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       final albumOverview =
                                           tab == _GalleryTab.album &&
                                           _album.isEmpty;
+                                      final tabHeader =
+                                          _tabHeaderFor(
+                                            tab,
+                                            filtered,
+                                            scheme,
+                                            textTheme,
+                                          );
                                       return GalleryList(
                                         key: ValueKey('tab-${tab.name}'),
                                         controller:
@@ -915,6 +1164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         items: filtered.items,
                                         albums: filtered.albums,
                                         isAlbumOverview: albumOverview,
+                                        folderView: s.folderView,
                                         buildRows: (cols) =>
                                             _rowsFor(tab, cols),
                                         tileWidth: s.gridSize.tileWidth,
@@ -950,30 +1200,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           animatePage: false,
                                         ),
                                         onRefresh: _loadMedia,
-                                        topBanner:
-                                            (!s.starSeen &&
-                                                tab == _GalleryTab.galeri &&
-                                                _picked.isEmpty &&
-                                                !_searching)
-                                            ? GitHubStarBanner(
-                                                onOpenGitHub: () async {
-                                                  try {
-                                                    await widget.backend
-                                                        .openUrl(kRepoUrl);
-                                                    await s.hideStar();
-                                                  } catch (_) {
-                                                    if (mounted) {
-                                                      _showMessage(
-                                                        'GitHub tidak dapat dibuka.',
-                                                      );
-                                                    }
-                                                  }
-                                                },
-                                                onDismiss: s.hideStar,
-                                              )
-                                            : null,
-                                        topBannerExtent:
-                                            GitHubStarBanner.bannerHeight,
+                                        topBanner: tabHeader.$1,
+                                        topBannerExtent: tabHeader.$2,
                                       );
                                     },
                                   ),
@@ -981,7 +1209,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ],
                     ),
-                    // Floating bottom navigation bar OR floating selection action bar.
+                    // Floating bottom navigation bar stays visible on scroll OR selection bar follows theme.
                     if (!useRail || _picked.isNotEmpty)
                       Positioned(
                         left: 0,
@@ -989,30 +1217,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         bottom: bottomPad + 14,
                         child: _picked.isNotEmpty
                             ? Center(child: _buildSelectionBar(scheme))
-                            : IgnorePointer(
-                                ignoring: !_chromeVisible,
-                                child: AnimatedSlide(
-                                  offset: _chromeVisible
-                                      ? Offset.zero
-                                      : const Offset(0, 1.6),
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutCubic,
-                                  child: AnimatedOpacity(
-                                    opacity: _chromeVisible ? 1.0 : 0.0,
-                                    duration: const Duration(milliseconds: 180),
-                                    child: FloatingNavBar(
-                                      showLabels: widget.settings.navLabels,
-                                      glass:
-                                          widget.settings.style ==
-                                          VisualStyle.glass,
-                                      items: _navItems,
-                                      selectedIndex: _tab.index,
-                                      pageController: _pageController,
-                                      onSelect: (i) =>
-                                          _navigate(_GalleryTab.values[i]),
-                                    ),
-                                  ),
-                                ),
+                            : FloatingNavBar(
+                                showLabels: widget.settings.navLabels,
+                                glass:
+                                    widget.settings.style == VisualStyle.glass,
+                                items: _navItems,
+                                selectedIndex: _tab.index,
+                                pageController: _pageController,
+                                onSelect: (i) =>
+                                    _navigate(_GalleryTab.values[i]),
                               ),
                       ),
                   ],
@@ -1070,86 +1283,301 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  (Widget?, double) _tabHeaderFor(
+    _GalleryTab tab,
+    _Filtered filtered,
+    ColorScheme scheme,
+    TextTheme textTheme,
+  ) {
+    if (_searching) return (null, 0);
+    if (tab == _GalleryTab.galeri) {
+      if (s.starSeen) return (null, 0);
+      return (
+        IgnorePointer(
+          ignoring: _picked.isNotEmpty,
+          child: GitHubStarBanner(
+            onOpenGitHub: () async {
+              try {
+                await widget.backend.openUrl(kRepoUrl);
+                await s.hideStar();
+              } catch (_) {
+                if (mounted) _showMessage('GitHub tidak dapat dibuka.');
+              }
+            },
+          ),
+        ),
+        GitHubStarBanner.bannerHeight,
+      );
+    }
+    if (tab == _GalleryTab.foto || tab == _GalleryTab.video) {
+      final label = tab == _GalleryTab.foto ? 'Foto' : 'Video';
+      return (
+        SizedBox(
+          height: 54,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+            child: Row(
+              children: [
+                Text(
+                  label,
+                  style: textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '${filtered.items.length} item',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        54,
+      );
+    }
+    if (tab == _GalleryTab.album && _album.isEmpty) {
+      return (
+        SizedBox(
+          height: 60,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Folder',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: _createNewFolderDialog,
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                  label: const Text('Baru'),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  tooltip: s.folderView == FolderViewMode.grid
+                      ? 'Tampilan daftar'
+                      : 'Tampilan grid',
+                  onPressed: () => s.setFolderView(
+                    s.folderView == FolderViewMode.grid
+                        ? FolderViewMode.daftar
+                        : FolderViewMode.grid,
+                  ),
+                  icon: Icon(
+                    s.folderView == FolderViewMode.grid
+                        ? Icons.view_list_rounded
+                        : Icons.grid_view_rounded,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        60,
+      );
+    }
+    if (tab == _GalleryTab.album &&
+        _album.isNotEmpty &&
+        _album != _favoritesAlbum) {
+      return (
+        SizedBox(
+          height: 54,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 12, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _album,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: _addItemsToCurrentFolder,
+                  icon: const Icon(
+                    Icons.add_photo_alternate_outlined,
+                    size: 18,
+                  ),
+                  label: const Text('Tambah item'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        54,
+      );
+    }
+    return (null, 0);
+  }
+
   Widget _buildSelectionBar(ColorScheme scheme) {
     final allFav = _picked.isNotEmpty && _picked.every(s.isFavorite);
     final trash = _sdkInt >= 30;
     final photos = _picked.where(_photoIds.contains).toList();
     final restore = photos.isNotEmpty && photos.every(s.isBlurred);
+    final glass = widget.settings.style == VisualStyle.glass;
+    final dark = scheme.brightness == Brightness.dark;
     final compact =
         MediaQuery.sizeOf(context).width < 390 ||
         MediaQuery.textScalerOf(context).scale(14) > 16;
-    return Material(
-      elevation: 8,
-      color: scheme.surfaceContainerHighest,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Bagikan',
-              onPressed: () => _performAction('send', _picked.toList()),
-              icon: const Icon(Icons.share_outlined),
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Bagikan',
+            onPressed: () => _performAction('send', _picked.toList()),
+            icon: const Icon(Icons.share_outlined),
+          ),
+          IconButton(
+            tooltip: 'Pindahkan ke folder',
+            onPressed: _movePicked,
+            icon: const Icon(Icons.drive_file_move_outlined),
+          ),
+          IconButton(
+            tooltip: allFav ? 'Hapus dari favorit' : 'Favoritkan',
+            onPressed: _favoritePicked,
+            icon: Icon(
+              allFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             ),
+          ),
+          IconButton(
+            tooltip: 'Kunci di Brankas',
+            onPressed: _lockPicked,
+            icon: const Icon(Icons.lock_outline_rounded),
+          ),
+          if (photos.isNotEmpty)
             IconButton(
-              tooltip: 'Pindahkan ke folder',
-              onPressed: _movePicked,
-              icon: const Icon(Icons.drive_file_move_outlined),
-            ),
-            IconButton(
-              tooltip: allFav ? 'Hapus dari favorit' : 'Favoritkan',
-              onPressed: _favoritePicked,
+              tooltip: restore ? 'Hilangkan buram' : 'Buramkan gambar',
               icon: Icon(
-                allFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                restore ? Icons.blur_off_rounded : Icons.blur_on_rounded,
               ),
+              onPressed: () {
+                s.setBlurred(photos, !restore);
+                _clearSelection();
+                _showMessage(
+                  restore
+                      ? 'Buram dihilangkan.'
+                      : '${photos.length} foto diburamkan di Gapix. Berkas asli dan Share Live tetap jelas.',
+                );
+              },
             ),
-            IconButton(
-              tooltip: 'Kunci di Brankas',
-              onPressed: _lockPicked,
-              icon: const Icon(Icons.lock_outline_rounded),
+          if (compact)
+            IconButton.filled(
+              tooltip: trash ? 'Sampah' : 'Hapus',
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.errorContainer,
+                foregroundColor: scheme.onErrorContainer,
+              ),
+              onPressed: _deletePicked,
+              icon: const Icon(Icons.delete_outline_rounded),
+            )
+          else
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.errorContainer,
+                foregroundColor: scheme.onErrorContainer,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: _deletePicked,
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: Text(trash ? 'Sampah' : 'Hapus'),
             ),
-            if (photos.isNotEmpty)
-              IconButton(
-                tooltip: restore ? 'Hilangkan buram' : 'Buramkan gambar',
-                icon: Icon(
-                  restore ? Icons.blur_off_rounded : Icons.blur_on_rounded,
-                ),
-                onPressed: () {
-                  s.setBlurred(photos, !restore);
-                  _clearSelection();
-                  _showMessage(
-                    restore
-                        ? 'Buram dihilangkan.'
-                        : '${photos.length} foto diburamkan di Gapix. Berkas asli dan Share Live tetap jelas.',
-                  );
-                },
-              ),
-            if (compact)
-              IconButton.filled(
-                tooltip: trash ? 'Sampah' : 'Hapus',
-                style: IconButton.styleFrom(
-                  backgroundColor: scheme.errorContainer,
-                  foregroundColor: scheme.onErrorContainer,
-                ),
-                onPressed: _deletePicked,
-                icon: const Icon(Icons.delete_outline_rounded),
-              )
-            else
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: scheme.errorContainer,
-                  foregroundColor: scheme.onErrorContainer,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                onPressed: _deletePicked,
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(trash ? 'Sampah' : 'Hapus'),
-              ),
+        ],
+      ),
+    );
+    if (glass) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(50),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x29000000),
+              blurRadius: 20,
+              offset: Offset(0, 6),
+            ),
           ],
         ),
-      ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(50),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Ink(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(50),
+                  color: scheme.surfaceContainerHigh.withValues(
+                    alpha: dark ? .68 : .72,
+                  ),
+                  border: Border.all(
+                    color: dark ? Colors.white24 : Colors.white54,
+                    width: .8,
+                  ),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.alphaBlend(
+                        dark ? Colors.white10 : Colors.white24,
+                        scheme.surface.withValues(alpha: dark ? .72 : .76),
+                      ),
+                      scheme.surfaceContainerHigh.withValues(
+                        alpha: dark ? .66 : .71,
+                      ),
+                      scheme.primaryContainer.withValues(
+                        alpha: dark ? .54 : .78,
+                      ),
+                    ],
+                  ),
+                ),
+                child: row,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Material(
+      elevation: 8,
+      color: scheme.surfaceContainerHigh,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: row,
     );
   }
 
@@ -1160,9 +1588,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     bool allSelected,
   ) {
     if (_picked.isNotEmpty) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-        child: Row(
+      return SizedBox(
+        height: 60,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+          child: Row(
           children: [
             IconButton(
               tooltip: 'Tutup pilihan',
@@ -1210,13 +1640,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
           ],
         ),
+        ),
       );
     }
 
     if (_searching) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: SearchBar(
+      return SizedBox(
+        height: 60,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: SearchBar(
           controller: _searchController,
           autoFocus: true,
           hintText: 'Cari foto, video, atau album',
@@ -1251,41 +1684,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _resetScroll(_tab);
           },
         ),
+        ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-      child: Row(
-        children: [
-          if (_album.isNotEmpty)
-            IconButton(
-              tooltip: 'Kembali',
-              onPressed: () => _navigate(_GalleryTab.album, animatePage: false),
-              icon: const Icon(Icons.arrow_back_rounded),
-            )
-          else ...[
-            if (_tab == _GalleryTab.galeri)
+    return SizedBox(
+      height: 60,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+        child: Row(
+          children: [
+            if (_album.isNotEmpty)
+              IconButton(
+                tooltip: 'Kembali',
+                onPressed: () =>
+                    _navigate(_GalleryTab.album, animatePage: false),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            else ...[
               Opacity(
                 opacity: widget.hideNavbarLogo ? 0.0 : 1.0,
-                child: GapixLogo(key: widget.logoKey, size: 42),
+                child: GapixLogo(key: widget.logoKey, size: 40),
               ),
-            const SizedBox(width: 9),
-          ],
-          Expanded(
-            child: Text(
-              _album.isNotEmpty
-                  ? _albumDisplayName(_album)
-                  : switch (_tab) {
-                      _GalleryTab.galeri => 'Gapix',
-                      _GalleryTab.album => 'Folder',
-                      _ => _navItems[_tab.index].label,
-                    },
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.headlineMedium,
+              const SizedBox(width: 9),
+            ],
+            Expanded(
+              child: Text(
+                _album.isNotEmpty ? _albumDisplayName(_album) : 'Gapix',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.headlineMedium,
+              ),
             ),
-          ),
           IconButton.filledTonal(
             tooltip: 'Cari',
             style: IconButton.styleFrom(
@@ -1359,7 +1789,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   : const Icon(Icons.sensors_rounded, size: 19),
               label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

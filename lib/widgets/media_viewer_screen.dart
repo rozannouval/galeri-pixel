@@ -52,6 +52,10 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   bool _zoomed = false;
   bool _videoFullscreen = false;
   bool _canCopyImage = false;
+  double _videoSpeed = 1.0;
+  bool _videoLoop = false;
+
+  static const _videoSpeeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   @override
   void initState() {
@@ -59,6 +63,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     _items = List.of(widget.items);
     _index = widget.initialIndex.clamp(0, _items.length - 1);
     _pages = PageController(initialPage: _index);
+    _videoLoop = widget.settings.videoLoop;
     widget.backend
         .canCopyImage()
         .then((v) {
@@ -271,10 +276,60 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     }
   }
 
+  Future<void> _pickVideoSpeed() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Kecepatan putar',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final sp in _videoSpeeds)
+                      ChoiceChip(
+                        label: Text(
+                          '${sp == sp.roundToDouble() ? sp.toInt() : sp}x',
+                        ),
+                        selected: (_videoSpeed - sp).abs() < 0.01,
+                        onSelected: (_) {
+                          setState(() => _videoSpeed = sp);
+                          setLocal(() {});
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onMenu(String value) {
     switch (value) {
       case 'detail':
         showMediaDetails(context, backend: widget.backend, item: _current);
+      case 'video_speed':
+        _pickVideoSpeed();
+      case 'video_loop':
+        setState(() => _videoLoop = !_videoLoop);
+        _toast(_videoLoop ? 'Ulangi video diaktifkan.' : 'Ulangi video dimatikan.');
+      case 'blur':
+        _toggleBlur();
       case 'move':
         _moveCurrent();
       case 'copy_clip':
@@ -339,6 +394,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                 _index = i;
                 _zoomed = false;
                 _videoFullscreen = false;
+                _videoSpeed = 1.0;
                 _chrome = true;
               }),
               itemBuilder: (context, i) {
@@ -348,6 +404,8 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                     key: ValueKey('v-${entry.id}'),
                     item: entry,
                     active: i == _index && !_editing,
+                    playbackSpeed: _videoSpeed,
+                    loopVideo: _videoLoop,
                     backend: widget.backend,
                     settings: widget.settings,
                     chromeVisible: _chrome,
@@ -466,6 +524,51 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
+                          if (item.isVideo) ...[
+                            PopupMenuItem(
+                              value: 'video_speed',
+                              child: ListTile(
+                                leading: const Icon(Icons.speed_rounded),
+                                title: Text(
+                                  'Kecepatan putar (${_videoSpeed == _videoSpeed.roundToDouble() ? _videoSpeed.toInt() : _videoSpeed}x)',
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'video_loop',
+                              child: ListTile(
+                                leading: Icon(
+                                  _videoLoop
+                                      ? Icons.repeat_one_rounded
+                                      : Icons.repeat_rounded,
+                                ),
+                                title: Text(
+                                  _videoLoop
+                                      ? 'Ulangi video (Aktif)'
+                                      : 'Ulangi video',
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ],
+                          if (!item.isVideo)
+                            PopupMenuItem(
+                              value: 'blur',
+                              child: ListTile(
+                                leading: Icon(
+                                  widget.settings.isBlurred(item.id)
+                                      ? Icons.blur_off_rounded
+                                      : Icons.blur_on_rounded,
+                                ),
+                                title: Text(
+                                  widget.settings.isBlurred(item.id)
+                                      ? 'Perjelas foto'
+                                      : 'Buramkan foto',
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
                           const PopupMenuItem(
                             value: 'move',
                             child: ListTile(
@@ -569,16 +672,6 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                               color: fav ? scheme.tertiary : Colors.white,
                               onTap: _toggleFavorite,
                             ),
-                            if (!item.isVideo)
-                              _ViewerAction(
-                                icon: widget.settings.isBlurred(item.id)
-                                    ? Icons.blur_off_rounded
-                                    : Icons.blur_on_rounded,
-                                label: widget.settings.isBlurred(item.id)
-                                    ? 'Perjelas'
-                                    : 'Buramkan',
-                                onTap: _toggleBlur,
-                              ),
                             _ViewerAction(
                               icon: Icons.delete_outline_rounded,
                               label: 'Hapus',

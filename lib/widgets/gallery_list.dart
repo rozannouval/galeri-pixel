@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
+import '../state/app_settings.dart';
 import 'cookie_petal_tile.dart';
+import 'privacy_blur.dart';
 import 'timeline_scrubber.dart';
 
-enum GalleryRowKind { header, media, album }
+enum GalleryRowKind { header, media, mosaic, album }
 
 class GalleryRow {
   const GalleryRow.header({
@@ -17,22 +19,34 @@ class GalleryRow {
     required this.ids,
     required this.dateMs,
   }) : kind = GalleryRowKind.header,
-       indices = const [];
+       indices = const [],
+       bigOnLeft = true;
 
   const GalleryRow.media({required this.indices, required this.dateMs})
     : kind = GalleryRowKind.media,
       label = null,
-      ids = const [];
+      ids = const [],
+      bigOnLeft = true;
+
+  const GalleryRow.mosaic({
+    required this.indices,
+    required this.bigOnLeft,
+    required this.dateMs,
+  }) : kind = GalleryRowKind.mosaic,
+       label = null,
+       ids = const [];
 
   const GalleryRow.album({required this.indices, required this.dateMs})
     : kind = GalleryRowKind.album,
       label = null,
-      ids = const [];
+      ids = const [],
+      bigOnLeft = true;
 
   final GalleryRowKind kind;
   final String? label;
   final List<String> ids;
   final List<int> indices;
+  final bool bigOnLeft;
   final int dateMs;
 }
 
@@ -58,6 +72,7 @@ class GalleryList extends StatefulWidget {
     required this.onToggleIds,
     required this.onOpenAlbum,
     required this.onRefresh,
+    this.folderView = FolderViewMode.grid,
     this.onSelectionChanged,
     this.topBanner,
     this.topBannerExtent = 0,
@@ -68,6 +83,7 @@ class GalleryList extends StatefulWidget {
   final List<MediaItem> items;
   final List<AlbumGroup> albums;
   final bool isAlbumOverview;
+  final FolderViewMode folderView;
   final List<GalleryRow> Function(int cols) buildRows;
   final double tileWidth;
   final Set<String> picked;
@@ -87,6 +103,7 @@ class GalleryList extends StatefulWidget {
 
   static const double headerExtent = 52;
   static const double albumLabelExtent = 34;
+  static const double albumListExtent = 76;
 
   @override
   State<GalleryList> createState() => _GalleryListState();
@@ -136,14 +153,33 @@ class _GalleryListState extends State<GalleryList> {
     }
     if (contentY > _offsets[lo] + _extents[lo]) return null;
     final row = _rows[lo];
-    if (row.kind != GalleryRowKind.media) return null;
-    final relX = local.dx - _hPad;
-    if (relX < 0) return null;
-    final col = (relX / (_side + _gap)).floor().clamp(0, _cols - 1);
-    if (col >= row.indices.length) {
-      return row.indices.isNotEmpty ? row.indices.last : null;
+    if (row.kind == GalleryRowKind.media) {
+      final relX = local.dx - _hPad;
+      if (relX < 0) return null;
+      final col = (relX / (_side + _gap)).floor().clamp(0, _cols - 1);
+      if (col >= row.indices.length) {
+        return row.indices.isNotEmpty ? row.indices.last : null;
+      }
+      return row.indices[col];
     }
-    return row.indices[col];
+    if (row.kind == GalleryRowKind.mosaic && row.indices.isNotEmpty) {
+      final relX = local.dx - _hPad;
+      final relY = contentY - _offsets[lo];
+      if (relX < 0) return null;
+      final col = (relX / (_side + _gap)).floor().clamp(0, _cols - 1);
+      final subRow = relY >= _side + _gap / 2 ? 1 : 0;
+      final smallCols = math.max(1, _cols - 2);
+      if (row.bigOnLeft) {
+        if (col < 2) return row.indices[0];
+        final smallIdx = 1 + subRow * smallCols + (col - 2);
+        return row.indices[smallIdx.clamp(0, row.indices.length - 1)];
+      } else {
+        if (col >= _cols - 2) return row.indices[0];
+        final smallIdx = 1 + subRow * smallCols + col;
+        return row.indices[smallIdx.clamp(0, row.indices.length - 1)];
+      }
+    }
+    return null;
   }
 
   void _applyDragAt(Offset local) {
@@ -211,7 +247,12 @@ class _GalleryListState extends State<GalleryList> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         _viewportH = constraints.maxHeight;
-        final cols = widget.isAlbumOverview
+        final isListFolder =
+            widget.isAlbumOverview &&
+            widget.folderView == FolderViewMode.daftar;
+        final cols = isListFolder
+            ? 1
+            : widget.isAlbumOverview
             ? (width >= 720 ? 3 : 2)
             : math.max(3, (width / widget.tileWidth).floor());
         final rows = widget.buildRows(cols);
@@ -255,7 +296,10 @@ class _GalleryListState extends State<GalleryList> {
         double extentOf(GalleryRow r) => switch (r.kind) {
           GalleryRowKind.header => GalleryList.headerExtent,
           GalleryRowKind.media => side + gap,
-          GalleryRowKind.album => side + GalleryList.albumLabelExtent + 12,
+          GalleryRowKind.mosaic => side * 2 + gap * 2,
+          GalleryRowKind.album => isListFolder
+              ? GalleryList.albumListExtent
+              : side + GalleryList.albumLabelExtent + 12,
         };
         final extents = List<double>.generate(
           rows.length,
@@ -356,6 +400,20 @@ class _GalleryListState extends State<GalleryList> {
                 ),
               );
             case GalleryRowKind.album:
+              if (isListFolder) {
+                final group = widget.albums[row.indices[0]];
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 8),
+                  child: _AlbumListTile(
+                    group: group,
+                    blurred:
+                        group.cover != null &&
+                        widget.isBlurred(group.cover!.id),
+                    backend: widget.backend,
+                    onTap: widget.onOpenAlbum,
+                  ),
+                );
+              }
               return Padding(
                 padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
                 child: Row(
@@ -367,9 +425,12 @@ class _GalleryListState extends State<GalleryList> {
                         child: c < row.indices.length
                             ? _AlbumCard(
                                 group: widget.albums[row.indices[c]],
-                                blurred: widget.isBlurred(
-                                  widget.albums[row.indices[c]].cover.id,
-                                ),
+                                blurred:
+                                    widget.albums[row.indices[c]].cover !=
+                                        null &&
+                                    widget.isBlurred(
+                                      widget.albums[row.indices[c]].cover!.id,
+                                    ),
                                 backend: widget.backend,
                                 side: side,
                                 onTap: widget.onOpenAlbum,
@@ -378,6 +439,49 @@ class _GalleryListState extends State<GalleryList> {
                       ),
                     ],
                   ],
+                ),
+              );
+            case GalleryRowKind.mosaic:
+              final smallCols = math.max(1, cols - 2);
+              final bigH = side * 2 + gap;
+              final bigTile = Expanded(
+                flex: 2,
+                child: _tile(row.indices[0], bigH),
+              );
+              final smallBlock = Expanded(
+                flex: smallCols,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var sr = 0; sr < 2; sr++) ...[
+                      if (sr > 0) SizedBox(height: gap),
+                      Row(
+                        children: [
+                          for (var sc = 0; sc < smallCols; sc++) ...[
+                            if (sc > 0) SizedBox(width: gap),
+                            Expanded(
+                              child: (1 + sr * smallCols + sc) <
+                                      row.indices.length
+                                  ? _tile(
+                                      row.indices[1 + sr * smallCols + sc],
+                                      side,
+                                    )
+                                  : const SizedBox(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+              return Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, gap),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: row.bigOnLeft
+                      ? [bigTile, SizedBox(width: gap), smallBlock]
+                      : [smallBlock, SizedBox(width: gap), bigTile],
                 ),
               );
             case GalleryRowKind.media:
@@ -492,22 +596,67 @@ class _AlbumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final cover = group.cover;
+    Widget thumb;
+    if (group.isFavorite) {
+      thumb = Material(
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onTap(group.path),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.tertiaryContainer,
+                  scheme.primaryContainer,
+                ],
+              ),
+            ),
+            child: Center(
+              child: Icon(
+                Icons.favorite_rounded,
+                size: 46,
+                color: scheme.onTertiaryContainer,
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (cover == null) {
+      thumb = Material(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onTap(group.path),
+          child: Center(
+            child: Icon(
+              Icons.folder_outlined,
+              size: 44,
+              color: scheme.primary,
+            ),
+          ),
+        ),
+      );
+    } else {
+      thumb = CookiePetalTile(
+        item: cover,
+        blurred: blurred,
+        backend: backend,
+        marked: false,
+        selectionActive: false,
+        borderRadius: 22,
+        showDuration: false,
+        onTap: () => onTap(group.path),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: side,
-          child: CookiePetalTile(
-            item: group.cover,
-            blurred: blurred,
-            backend: backend,
-            marked: false,
-            selectionActive: false,
-            borderRadius: 22,
-            showDuration: false,
-            onTap: () => onTap(group.path),
-          ),
-        ),
+        SizedBox(height: side, width: double.infinity, child: thumb),
         SizedBox(
           height: GalleryList.albumLabelExtent,
           child: Padding(
@@ -524,6 +673,120 @@ class _AlbumCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AlbumListTile extends StatelessWidget {
+  const _AlbumListTile({
+    required this.group,
+    required this.blurred,
+    required this.backend,
+    required this.onTap,
+  });
+
+  final AlbumGroup group;
+  final bool blurred;
+  final GalleryBackend backend;
+  final void Function(String path) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cover = group.cover;
+    Widget leading;
+    if (group.isFavorite) {
+      leading = Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [scheme.tertiaryContainer, scheme.primaryContainer],
+          ),
+        ),
+        child: Icon(
+          Icons.favorite_rounded,
+          color: scheme.onTertiaryContainer,
+          size: 26,
+        ),
+      );
+    } else if (cover == null) {
+      leading = Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(Icons.folder_outlined, color: scheme.primary, size: 26),
+      );
+    } else {
+      leading = ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: 52,
+          height: 52,
+          child: blurred
+              ? PrivacyBlur(id: cover.id, backend: backend)
+              : Image(
+                  image: GapixImageProvider(
+                    backend: backend,
+                    id: cover.id,
+                    size: 200,
+                  ),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
+        ),
+      );
+    }
+    return Material(
+      color: scheme.surfaceContainerHigh.withValues(alpha: 0.7),
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onTap(group.path),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      group.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${group.count} item',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

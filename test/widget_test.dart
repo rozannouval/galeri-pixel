@@ -350,6 +350,20 @@ void main() {
       expect(nextCaptionAlign(TextAlign.justify), TextAlign.left);
       expect(EditorCaption.maxScale, greaterThanOrEqualTo(0.45));
     });
+
+    test('v4.1.0 sort, group, layout modes and English copyright', () {
+      expect(
+        SortMode.values.map((m) => m.label),
+        containsAll(['Nama (A–Z)', 'Nama (Z–A)', 'Ukuran terbesar', 'Ukuran terkecil']),
+      );
+      expect(
+        GroupMode.values.map((m) => m.label),
+        containsAll(['Per hari', 'Per minggu', 'Per bulan', 'Per tahun']),
+      );
+      expect(GridLayout.mosaik.label, 'Sorotan');
+      expect(FolderViewMode.daftar.label, 'Daftar');
+      expect(kCopyrightLine, '© 2026 Rozan Nouval. All rights reserved.');
+    });
   });
 
   testWidgets(
@@ -477,6 +491,24 @@ void main() {
       expect(find.byType(FloatingNavBar), findsOneWidget);
       expect(find.byType(CookiePetalTile), findsNWidgets(3));
       expect(find.text('Share Live'), findsOneWidget);
+      // Welcome GitHub banner has no close button and stays visible during selection without shifting grid.
+      expect(find.byTooltip('Tutup ajakan'), findsNothing);
+      final tileYBefore = tester
+          .getTopLeft(find.byType(CookiePetalTile).first)
+          .dy;
+      await tester.longPress(find.byType(CookiePetalTile).first);
+      await tester.pumpAndSettle();
+      final tileYDuring = tester
+          .getTopLeft(find.byType(CookiePetalTile).first)
+          .dy;
+      expect(tileYDuring, closeTo(tileYBefore, 0.5));
+      // Selection bar uses Liquid Glass BackdropFilter when glass theme is enabled.
+      settings.setStyle(VisualStyle.glass);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsWidgets);
+      settings.setStyle(VisualStyle.expressive);
+      await tester.tap(find.byTooltip('Tutup pilihan'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Beri Star di GitHub'));
       await tester.pumpAndSettle();
@@ -536,6 +568,7 @@ void main() {
       expect(find.byType(CookiePetalTile), findsNWidgets(2));
 
       expect(find.text('Foto'), findsOneWidget);
+      expect(find.text('Gapix'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.check_circle_outline_rounded).first);
       await tester.pumpAndSettle();
       expect(find.text('Kolase'), findsOneWidget);
@@ -547,12 +580,30 @@ void main() {
       expect(find.byType(CookiePetalTile), findsOneWidget);
 
       expect(find.text('Video'), findsOneWidget);
-      // Album tab.
+      expect(find.text('Gapix'), findsOneWidget);
+      // Album/Folder tab keeps "Gapix" in navbar and shows permanent Favorit folder + create + list toggle.
       await tester.tap(find.bySemanticsLabel('Album'));
       await tester.pumpAndSettle();
-      expect(find.text('Camera · 2'), findsOneWidget);
-
+      expect(find.text('Gapix'), findsOneWidget);
       expect(find.text('Folder'), findsOneWidget);
+      expect(find.text('Favorit · 0'), findsOneWidget);
+      expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+      expect(find.text('Camera · 2'), findsOneWidget);
+      // Create custom folder directly from Folder tab.
+      await tester.tap(find.text('Baru'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Liburan');
+      await tester.tap(find.text('Buat folder'));
+      await tester.pumpAndSettle();
+      expect(find.text('Liburan · 0'), findsOneWidget);
+      // Toggle to list view and back to grid view.
+      await tester.tap(find.byTooltip('Tampilan daftar'));
+      await tester.pumpAndSettle();
+      expect(settings.folderView, FolderViewMode.daftar);
+      expect(find.text('Liburan'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tampilan grid'));
+      await tester.pumpAndSettle();
+      expect(settings.folderView, FolderViewMode.grid);
       // Back to Galeri.
       await tester.tap(find.bySemanticsLabel('Galeri'));
       await tester.pumpAndSettle();
@@ -746,11 +797,18 @@ void main() {
     expect(find.text('Tampilkan foto asli?'), findsOneWidget);
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Perjelas'));
+    // Buramkan / Perjelas is now inside the 3-dot menu (⋮) in the photo viewer.
+    await tester.tap(find.byTooltip('Opsi lainnya'));
     await tester.pumpAndSettle();
-    expect(find.text('Buramkan'), findsOneWidget);
+    await tester.tap(find.text('Perjelas foto'));
+    await tester.pumpAndSettle();
     expect(settings.isBlurred('i1'), isFalse);
     expect(settings.isBlurred('i2'), isTrue);
+    await tester.tap(find.byTooltip('Opsi lainnya'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buramkan foto'), findsOneWidget);
+    Navigator.pop(tester.element(find.text('Buramkan foto')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Tutup'));
     await tester.pumpAndSettle();
     expect(tester.widget<CookiePetalTile>(tiles.first).blurred, isFalse);

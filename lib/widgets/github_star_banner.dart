@@ -62,20 +62,18 @@ class _GitHubMarkPainter extends CustomPainter {
   bool shouldRepaint(_GitHubMarkPainter old) => old.color != color;
 }
 
-/// Prominent, scrollable hero banner at the top of the main gallery tab that
-/// blends seamlessly into the page background and scrolls away naturally.
+/// Warm, centered welcome hero section at the top of the main gallery tab.
+/// Blends directly into the background (no close button, auto-hides after user taps Star).
 class GitHubStarBanner extends StatelessWidget {
   const GitHubStarBanner({
     super.key,
     required this.onOpenGitHub,
-    required this.onDismiss,
   });
 
   final VoidCallback onOpenGitHub;
-  final VoidCallback onDismiss;
 
   /// Fixed height so [GalleryList]'s precomputed item extents remain exact.
-  static const double bannerHeight = 176.0;
+  static const double bannerHeight = 224.0;
 
   @override
   Widget build(BuildContext context) {
@@ -84,114 +82,113 @@ class GitHubStarBanner extends StatelessWidget {
 
     return SizedBox(
       height: bannerHeight,
+      width: double.infinity,
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              scheme.primary.withValues(alpha: 0.09),
+              scheme.primary.withValues(alpha: 0.08),
+              scheme.tertiary.withValues(alpha: 0.03),
               Colors.transparent,
             ],
-          ),
-          border: Border(
-            bottom: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: 0.4),
-              width: 0.8,
-            ),
+            stops: const [0.0, 0.55, 1.0],
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 10, 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer.withValues(alpha: 0.75),
-                      borderRadius: BorderRadius.circular(14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GitHubMark(size: 16, color: scheme.onPrimaryContainer),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.star_rounded,
+                      size: 16,
+                      color: scheme.tertiary,
                     ),
-                    child: Center(
-                      child: GitHubMark(
-                        size: 24,
-                        color: scheme.onPrimaryContainer,
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        'Open Source · Gapix',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelMedium?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Menikmati Gapix?',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Jika Anda menikmati aplikasi ini, berikan star di GitHub untuk mendukung pengembangan berikutnya.',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            height: 1.32,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Tutup ajakan',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: onDismiss,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.tertiaryContainer,
-                    foregroundColor: scheme.onTertiaryContainer,
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+              const SizedBox(height: 10),
+              Text(
+                'Menikmati Gapix?',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 5),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Text(
+                  'Jika Anda menyukai galeri lokal ini, berikan bintang di GitHub untuk mendukung pengembangan berikutnya.',
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.32,
                   ),
-                  onPressed: onOpenGitHub,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      GitHubMark(size: 18, color: scheme.onTertiaryContainer),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.star_rounded, size: 19),
-                      const SizedBox(width: 6),
-                      const Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Beri Star di GitHub',
-                            maxLines: 1,
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                ),
+                onPressed: onOpenGitHub,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GitHubMark(size: 18, color: scheme.onPrimary),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.star_rounded, size: 19),
+                    const SizedBox(width: 6),
+                    const Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Beri Star di GitHub',
+                          maxLines: 1,
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],

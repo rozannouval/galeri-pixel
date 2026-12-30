@@ -2,12 +2,22 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal atau Hotspot HP.** Lihat foto, putar video, edit gambar, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 4.0.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 4.1.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi atau Hotspot HP yang tepercaya. Share Live memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang baru di 4.0.0
+## Yang baru di 4.1.0
+
+- **Perbaikan Replay video & kontrol tepat di tengah**: Replay saat video selesai kini memutar ulang dengan mulus tanpa tersangkut loading terus, tombol putar / ±10 dtk tepat di tengah layar, serta opsi **Kecepatan putar** & **Ulangi video** pindah ke menu titik tiga (`⋮`).
+- **Menu preview foto lebih ringkas**: opsi **Buramkan foto** / **Perjelas foto** dipindahkan ke menu titik tiga (`⋮`).
+- **Sambutan GitHub rata tengah (tanpa tombol tutup)**: tampilan menyambut yang menyatu dengan latar tab utama dan tertutup otomatis setelah pengguna mengetuk **Beri Star di GitHub**.
+- **Navbar tetap tampil & bilah seleksi mengikuti tema**: bottom bar tidak lagi menghilang saat menggulir, bilah seleksi ikut memakai efek **Liquid Glass** bila aktif, logo **Gapix** tetap tampil di semua tab utama (judul tab pindah ke konten), dan posisi item tidak melompat saat tekan lama.
+- **Folder Favorit permanen, buat folder & tampilan Daftar**: folder **Favorit** dengan ikon hati selalu tampil walau kosong, bisa buat folder baru langsung dari tab **Folder** dan menambahkan/memindahkan media, serta opsi tampilan **Grid** atau **Daftar**.
+- **Grid Sorotan, pengelompokan & urutan lengkap**: tambahan tata letak grid **Sorotan** (1 foto besar di antara item kecil), pengelompokan **Per hari / minggu / bulan / tahun**, serta urutan **A–Z / Z–A / Terbesar / Terkecil**.
+- **Copyright bahasa Inggris**: diperbarui menjadi `© 2026 Rozan Nouval. All rights reserved.`.
+
+## Sebelumnya di 4.0.0
 
 - **Splash screen mulus tanpa kedip**: `HomeScreen` tidak lagi di-unmount saat animasi splash berakhir sehingga galeri tampil mulus tanpa refresh singkat.
 - **Kunci aplikasi opsional (Biometrik / Kunci perangkat)**: aktifkan di **Pengaturan → Keamanan → Kunci galeri saat dibuka**. Galeri akan terkunci otomatis saat dibuka kembali setelah ditinggalkan di latar belakang lebih dari 10 detik.
@@ -70,7 +80,7 @@ Video disimpan sebagai salinan MP4 (H.264, sisi panjang maksimal 1920 piksel, au
 Bandingkan SHA-256 berkas yang diunduh dengan nilai yang tercantum di GitHub Releases.
 
 ```powershell
-Get-FileHash .\Gapix-4.0.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-4.1.0.apk -Algorithm SHA256
 ```
 
 ## Status pengujian
@@ -101,7 +111,7 @@ Hasil build berada di `build/app/outputs/flutter-apk/app-release.apk`. Untuk pen
 
 ## Lisensi dan pembuat
 
-© 2026 **Rozan Nouval** · Proyek independen dan tidak berafiliasi dengan Google.
+© 2026 **Rozan Nouval**. All rights reserved. · Independent project, not affiliated with Google.
 
 Jika Anda menikmati Gapix, silakan beri bintang (⭐) di repositori GitHub: https://github.com/rozannouval/galeri-pixel
 

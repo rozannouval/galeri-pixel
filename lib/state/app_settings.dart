@@ -3,13 +3,35 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum VisualStyle { expressive, glass, forest }
 
-enum SortMode { terbaru, terlama, nama, terbesar }
+enum SortMode { terbaru, terlama, nama, namaZ, terbesar, terkecil }
 
-enum GroupMode { hari, bulan, tanpa }
+enum GroupMode { hari, minggu, bulan, tahun, tanpa }
 
 enum GridSize { kecil, sedang, besar }
 
+enum GridLayout { seragam, mosaik }
+
+enum FolderViewMode { grid, daftar }
+
 enum ShareNetworkMode { otomatis, wifi, hotspot }
+
+extension GridLayoutLabel on GridLayout {
+  String get label => switch (this) {
+    GridLayout.seragam => 'Standar',
+    GridLayout.mosaik => 'Sorotan',
+  };
+  String get description => switch (this) {
+    GridLayout.seragam => 'Semua kotak berukuran sama',
+    GridLayout.mosaik => '1 foto besar di antara beberapa item',
+  };
+}
+
+extension FolderViewModeLabel on FolderViewMode {
+  String get label => switch (this) {
+    FolderViewMode.grid => 'Grid',
+    FolderViewMode.daftar => 'Daftar',
+  };
+}
 
 extension ShareNetworkModeLabel on ShareNetworkMode {
   String get label => switch (this) {
@@ -24,7 +46,9 @@ extension SortModeLabel on SortMode {
     SortMode.terbaru => 'Terbaru dulu',
     SortMode.terlama => 'Terlama dulu',
     SortMode.nama => 'Nama (A–Z)',
+    SortMode.namaZ => 'Nama (Z–A)',
     SortMode.terbesar => 'Ukuran terbesar',
+    SortMode.terkecil => 'Ukuran terkecil',
   };
   bool get byDate => this == SortMode.terbaru || this == SortMode.terlama;
 }
@@ -32,7 +56,9 @@ extension SortModeLabel on SortMode {
 extension GroupModeLabel on GroupMode {
   String get label => switch (this) {
     GroupMode.hari => 'Per hari',
+    GroupMode.minggu => 'Per minggu',
     GroupMode.bulan => 'Per bulan',
+    GroupMode.tahun => 'Per tahun',
     GroupMode.tanpa => 'Tanpa pengelompokan',
   };
 }
@@ -62,6 +88,8 @@ class AppSettings extends ChangeNotifier {
     navLabels = _prefs.getBool('navLabels') ?? false;
     dynamicColor = _prefs.getBool('dynamicColor') ?? true;
     gridSize = _enum(GridSize.values, 'gridSize', GridSize.sedang);
+    gridLayout = _enum(GridLayout.values, 'gridLayout', GridLayout.seragam);
+    folderView = _enum(FolderViewMode.values, 'folderView', FolderViewMode.grid);
     sort = _enum(SortMode.values, 'sort', SortMode.terbaru);
     group = _enum(GroupMode.values, 'group', GroupMode.hari);
     showDuration = _prefs.getBool('showDuration') ?? true;
@@ -86,6 +114,7 @@ class AppSettings extends ChangeNotifier {
     appLockEnabled = _prefs.getBool(_kAppLockEnabled) ?? false;
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
     lockedIds = (_prefs.getStringList('lockedIds') ?? const []).toSet();
+    customFolders = (_prefs.getStringList('customFolders') ?? const []).toSet();
     _blurred = (_prefs.getStringList('blurredPhotos') ?? const []).toSet();
   }
 
@@ -130,6 +159,8 @@ class AppSettings extends ChangeNotifier {
   }
 
   late GridSize gridSize;
+  late GridLayout gridLayout;
+  late FolderViewMode folderView;
   late SortMode sort;
   late GroupMode group;
   late bool showDuration;
@@ -150,6 +181,7 @@ class AppSettings extends ChangeNotifier {
   late bool appLockEnabled;
   late Set<String> favorites;
   late Set<String> lockedIds;
+  late Set<String> customFolders;
 
   T _enum<T extends Enum>(List<T> values, String key, T fallback) {
     final name = _prefs.getString(key);
@@ -179,6 +211,36 @@ class AppSettings extends ChangeNotifier {
   void setGridSize(GridSize v) {
     gridSize = v;
     _prefs.setString('gridSize', v.name);
+    _changed();
+  }
+
+  void setGridLayout(GridLayout v) {
+    gridLayout = v;
+    _prefs.setString('gridLayout', v.name);
+    _changed();
+  }
+
+  void setFolderView(FolderViewMode v) {
+    folderView = v;
+    _prefs.setString('folderView', v.name);
+    _changed();
+  }
+
+  void addCustomFolder(String path) {
+    var normalized = path.trim();
+    if (normalized.isEmpty) return;
+    if (!normalized.endsWith('/')) normalized = '$normalized/';
+    if (customFolders.contains(normalized)) return;
+    customFolders = {...customFolders, normalized};
+    _prefs.setStringList('customFolders', customFolders.toList());
+    _changed();
+  }
+
+  void removeCustomFolder(String path) {
+    if (!customFolders.contains(path)) return;
+    final next = {...customFolders}..remove(path);
+    customFolders = next;
+    _prefs.setStringList('customFolders', next.toList());
     _changed();
   }
 
@@ -340,6 +402,7 @@ class AppSettings extends ChangeNotifier {
   Future<void> resetPreferences() async {
     final keepFavs = favorites.toList();
     final keepLocked = lockedIds.toList();
+    final keepFolders = customFolders.toList();
     final keepSeen = lastSeenVersion;
     final keepStar = starSeen;
     final keepOnboarding = onboardingDone;
@@ -350,6 +413,7 @@ class AppSettings extends ChangeNotifier {
     if (keepAppLock) await _prefs.setBool(_kAppLockEnabled, true);
     await _prefs.setStringList('favorites', keepFavs);
     await _prefs.setStringList('lockedIds', keepLocked);
+    await _prefs.setStringList('customFolders', keepFolders);
     await _prefs.setStringList('blurredPhotos', _blurred.toList());
     if (keepSeen.isNotEmpty) {
       await _prefs.setString('lastSeenVersion', keepSeen);
@@ -359,6 +423,8 @@ class AppSettings extends ChangeNotifier {
     navLabels = false;
     dynamicColor = true;
     gridSize = GridSize.sedang;
+    gridLayout = GridLayout.seragam;
+    folderView = FolderViewMode.grid;
     sort = SortMode.terbaru;
     group = GroupMode.hari;
     showDuration = true;
