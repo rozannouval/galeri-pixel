@@ -8,9 +8,9 @@ import 'gapix_logo.dart';
 
 /// Root entry gate:
 /// - First launch (`!settings.onboardingDone`): shows [OnboardingScreen] first (no splash before it).
-/// - On completion or subsequent launches: mounts [HomeScreen] and plays the seamless
-///   logo-to-navbar animated splash transition where the centered [GapixLogo] glides
-///   directly into the top-left navbar logo slot beside "Gapix".
+/// - On completion or subsequent launches: mounts [HomeScreen] at fixed 1.0 scale and runs a
+///   seamless icon-only splash transition where [GapixLogo] glides smoothly onto the exact
+///   navbar logo position and crossfades with zero jump or flicker.
 class GapixEntryGate extends StatefulWidget {
   const GapixEntryGate({
     super.key,
@@ -34,20 +34,30 @@ class _GapixEntryGateState extends State<GapixEntryGate>
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1120),
+    duration: const Duration(milliseconds: 960),
   );
 
   Rect? _targetRect;
   bool _splashStarted = false;
   bool _splashDone = false;
+  bool _navbarRevealed = false;
 
   @override
   void initState() {
     super.initState();
     widget.settings.addListener(_onSettings);
+    _controller.addListener(() {
+      final revealNow = _controller.value >= 0.90;
+      if (revealNow != _navbarRevealed && mounted) {
+        setState(() => _navbarRevealed = revealNow);
+      }
+    });
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
-        setState(() => _splashDone = true);
+        setState(() {
+          _navbarRevealed = true;
+          _splashDone = true;
+        });
       }
     });
     if (widget.settings.onboardingDone) {
@@ -68,6 +78,8 @@ class _GapixEntryGateState extends State<GapixEntryGate>
       if (!widget.settings.onboardingDone) {
         _splashStarted = false;
         _splashDone = false;
+        _navbarRevealed = false;
+        _targetRect = null;
         _controller.reset();
       }
     });
@@ -78,6 +90,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
     setState(() {
       _splashStarted = false;
       _splashDone = false;
+      _navbarRevealed = false;
       _targetRect = null;
       _controller.reset();
     });
@@ -102,7 +115,9 @@ class _GapixEntryGateState extends State<GapixEntryGate>
         logoBox.hasSize &&
         stackBox.hasSize) {
       final offset = logoBox.localToGlobal(Offset.zero, ancestor: stackBox);
-      setState(() => _targetRect = offset & logoBox.size);
+      if (mounted) {
+        setState(() => _targetRect = offset & logoBox.size);
+      }
     }
   }
 
@@ -123,25 +138,22 @@ class _GapixEntryGateState extends State<GapixEntryGate>
       key: _stackKey,
       fit: StackFit.expand,
       children: [
+        // Keep HomeScreen at fixed 1.0 layout scale so navbar logo RenderBox coordinates never shift.
         AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
             if (_splashDone) return child!;
             final reveal = Curves.easeOutCubic.transform(
-              ((_controller.value - 0.48) / 0.44).clamp(0.0, 1.0),
+              ((_controller.value - 0.42) / 0.46).clamp(0.0, 1.0),
             );
-            final scale = 0.985 + 0.015 * reveal;
-            return Opacity(
-              opacity: reveal,
-              child: Transform.scale(scale: scale, child: child),
-            );
+            return Opacity(opacity: reveal, child: child);
           },
           child: HomeScreen(
             backend: widget.backend,
             settings: widget.settings,
             checkUpdates: widget.checkUpdates,
             logoKey: _logoKey,
-            hideNavbarLogo: !_splashDone,
+            hideNavbarLogo: !_navbarRevealed,
           ),
         ),
         if (!_splashDone)
@@ -151,7 +163,7 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                 final size = constraints.biggest;
                 const startSize = 112.0;
                 final startRect = Rect.fromCenter(
-                  center: Offset(size.width / 2, size.height / 2 - 18),
+                  center: Offset(size.width / 2, size.height / 2),
                   width: startSize,
                   height: startSize,
                 );
@@ -163,25 +175,22 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                   builder: (context, _) {
                     final t = _controller.value;
                     final popIn = Curves.easeOutBack.transform(
-                      (t / 0.26).clamp(0.0, 1.0),
+                      (t / 0.24).clamp(0.0, 1.0),
                     );
                     final flyT = Curves.easeInOutCubicEmphasized.transform(
-                      ((t - 0.40) / 0.54).clamp(0.0, 1.0),
+                      ((t - 0.34) / 0.56).clamp(0.0, 1.0),
                     );
                     final backdropOpacity =
                         1.0 -
                         Curves.easeOutCubic.transform(
-                          ((t - 0.50) / 0.44).clamp(0.0, 1.0),
+                          ((t - 0.42) / 0.46).clamp(0.0, 1.0),
                         );
-                    final wordmarkOpacity = t < 0.36
-                        ? Curves.easeOut.transform((t / 0.22).clamp(0.0, 1.0))
-                        : 1.0 -
-                              Curves.easeIn.transform(
-                                ((t - 0.36) / 0.16).clamp(0.0, 1.0),
-                              );
+                    final logoCrossfade = t >= 0.90
+                        ? 1.0 - ((t - 0.90) / 0.10).clamp(0.0, 1.0)
+                        : 1.0;
                     final rect =
                         Rect.lerp(startRect, endRect, flyT) ?? endRect;
-                    final logoScale = t < 0.28 ? 0.80 + 0.20 * popIn : 1.0;
+                    final logoScale = t < 0.26 ? 0.84 + 0.16 * popIn : 1.0;
 
                     return Stack(
                       fit: StackFit.expand,
@@ -191,33 +200,12 @@ class _GapixEntryGateState extends State<GapixEntryGate>
                             opacity: backdropOpacity,
                             child: ColoredBox(color: scheme.surface),
                           ),
-                        if (wordmarkOpacity > 0.005)
-                          Positioned(
-                            top: startRect.bottom + 14,
-                            left: 0,
-                            right: 0,
-                            child: Opacity(
-                              opacity: wordmarkOpacity,
-                              child: Text(
-                                'Gapix',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(
-                                      color: scheme.onSurface,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.8,
-                                    ),
-                              ),
-                            ),
-                          ),
                         Positioned.fromRect(
                           rect: rect,
-                          child: Transform.scale(
-                            scale: logoScale,
-                            child: FittedBox(
-                              fit: BoxFit.contain,
+                          child: Opacity(
+                            opacity: logoCrossfade,
+                            child: Transform.scale(
+                              scale: logoScale,
                               child: GapixLogo(size: rect.shortestSide),
                             ),
                           ),

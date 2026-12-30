@@ -244,6 +244,8 @@ header {
   align-items: center;
   padding: 0 20px;
   gap: 20px;
+  position: relative;
+  z-index: 40;
 }
 
 .brand {
@@ -319,8 +321,11 @@ header {
 aside {
   display: flex;
   flex-direction: column;
-  padding: 4px 14px 18px;
+  padding: 4px 14px 16px;
   min-height: 0;
+  gap: 14px;
+  position: relative;
+  z-index: 20;
 }
 
 nav,
@@ -365,49 +370,106 @@ nav button.active svg {
 }
 
 .short {
-  margin-top: 20px;
-  border-top: 1px solid var(--md-sys-color-outline-variant);
-  padding-top: 12px;
-  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+  border-top: 0;
+  padding: 10px 6px 10px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--pane) 78%, transparent);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.short-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 4px 18px;
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+}
+
+.short:hover .short-list {
+  scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+}
+
+.short-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.short-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.short-list::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 99px;
+}
+
+.short:hover .short-list::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
 }
 
 .cap {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.25px;
   color: var(--md-sys-color-on-surface-variant);
-  padding: 0 6px 0 16px;
+  padding: 0 6px 4px 12px;
   justify-content: space-between;
-  min-height: 40px;
+  min-height: 36px;
+  flex-shrink: 0;
 }
 
-.short button {
+.short-list button {
   justify-content: flex-start;
-  padding: 0 12px 0 14px;
+  padding: 5px 10px 5px 7px;
   gap: 10px;
-  font-size: 14px;
-  font-weight: 450;
-  min-height: 44px;
-  border-radius: var(--md-sys-shape-medium);
+  font-size: 13.5px;
+  font-weight: 500;
+  min-height: 46px;
+  border-radius: 14px;
   color: var(--md-sys-color-on-surface);
+  flex-shrink: 0;
 }
 
-.short .selected {
-  background: var(--md-sys-color-surface-container-high);
-  color: var(--md-sys-color-on-surface);
-  font-weight: 600;
+.short-list .selected {
+  background: var(--tint);
+  color: var(--md-sys-color-primary);
+  font-weight: 650;
 }
 
-.short img {
-  width: 30px;
-  height: 30px;
+.short-list img {
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   object-fit: cover;
+  flex-shrink: 0;
 }
 
-.short small {
+.short-list small {
   margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.short-list .selected small {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  color: var(--md-sys-color-primary);
 }
 
 .short span,
@@ -420,10 +482,11 @@ nav button.active svg {
 }
 
 .status {
-  margin-top: auto;
+  margin-top: 0;
+  flex-shrink: 0;
   background: var(--md-sys-color-surface-container-high);
   border-radius: var(--md-sys-shape-large);
-  padding: 14px 18px;
+  padding: 14px 16px;
 }
 
 .status div {
@@ -446,6 +509,7 @@ main {
   display: flex;
   flex-direction: column;
   position: relative;
+  z-index: 1;
   min-width: 0;
   overflow: hidden;
   padding: 0 28px 0 24px;
@@ -797,7 +861,7 @@ h3 button {
   padding: 14px 22px;
   max-width: min(92vw, 520px);
   box-shadow: var(--md-sys-elevation-3);
-  z-index: 12;
+  z-index: 90;
   font-size: 14px;
   font-weight: 500;
   animation: m3-rise 0.2s var(--md-sys-motion-emphasized);
@@ -822,9 +886,13 @@ h3 button {
   inset: 0;
   display: grid;
   place-items: center;
-  z-index: 6;
+  z-index: 70;
   background: rgba(14, 6, 27, 0.56);
   backdrop-filter: blur(4px);
+}
+
+.viewer {
+  z-index: 50;
 }
 
 .login {
@@ -995,6 +1063,11 @@ h3 button {
   border-radius: var(--md-sys-shape-full);
   background: rgba(43, 27, 71, 0.78);
   font-size: 13px;
+}
+
+.vtop button.danger:hover:not(:disabled) {
+  background: rgba(255, 84, 84, 0.24);
+  color: #ffb4ab;
 }
 
 .viewer button:hover:not(:disabled) {
@@ -1538,7 +1611,8 @@ h3 button {
 }
 
 /* ===== Custom Styled Dropdown ===== */
-.dropdown { position: relative; display: inline-flex; align-items: center; }
+.dropdown { position: relative; display: inline-flex; align-items: center; z-index: 5; }
+.dropdown.open { z-index: 60; }
 .dd-trigger {
   min-height: 42px;
   padding: 0 14px;
@@ -1570,7 +1644,7 @@ h3 button {
   background: var(--md-sys-color-surface-container-high);
   border: 1px solid var(--line);
   box-shadow: var(--md-sys-elevation-3);
-  z-index: 25;
+  z-index: 80;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1723,9 +1797,9 @@ h3 button {
 .login p {max-width:30ch;margin-inline:auto}
 .login input {font-variant-numeric:tabular-nums;border-radius:20px}
 
-.app header { animation: gx-header-in 0.44s var(--md-sys-motion-spring) both; }
-.app aside { animation: gx-aside-in 0.48s var(--md-sys-motion-spring) 0.06s both; }
-.app main { animation: gx-main-in 0.5s var(--md-sys-motion-spring) 0.1s both; }
+.app header { animation: gx-header-in 0.44s var(--md-sys-motion-spring) backwards; }
+.app aside { animation: gx-aside-in 0.48s var(--md-sys-motion-spring) 0.06s backwards; }
+.app main { animation: gx-main-in 0.5s var(--md-sys-motion-spring) 0.1s backwards; }
 
 .app .primary, .app .primary:hover:not(:disabled) {
   background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);

@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
@@ -46,6 +49,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   bool _chrome = true;
   bool _zoomed = false;
   bool _videoFullscreen = false;
+  bool _canCopyImage = false;
 
   @override
   void initState() {
@@ -53,6 +57,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     _items = List.of(widget.items);
     _index = widget.initialIndex.clamp(0, _items.length - 1);
     _pages = PageController(initialPage: _index);
+    widget.backend.canCopyImage().then((v) {
+      if (mounted) setState(() => _canCopyImage = v);
+    }).catchError((_) {});
   }
 
   @override
@@ -189,12 +196,60 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     }
   }
 
+  Future<void> _copyToClipboard() async {
+    try {
+      final ok = await widget.backend.copyImageToClipboard(_current.id);
+      if (!mounted) return;
+      _toast(ok ? 'Gambar disalin ke clipboard.' : 'Gagal menyalin gambar.');
+    } on PlatformException catch (e) {
+      _toast(e.message ?? 'Gagal menyalin gambar.');
+    }
+  }
+
+  Future<void> _lockCurrent() async {
+    final item = _current;
+    try {
+      final can = await widget.backend.canAuthenticate();
+      if (!can) {
+        _toast(
+          'Aktifkan kunci layar atau biometrik di Pengaturan HP terlebih dahulu.',
+        );
+        return;
+      }
+      final ok = await widget.backend.authenticate(
+        title: 'Kunci media sensitif',
+        subtitle: '"${item.name}" akan disembunyikan di Brankas',
+      );
+      if (!ok || !mounted) return;
+      widget.settings.setLocked([item.id], true);
+      widget.onChanged();
+      final removedAt = _items.indexWhere((m) => m.id == item.id);
+      if (removedAt < 0) return;
+      if (_items.length == 1) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _items.removeAt(removedAt);
+        if (_index >= _items.length) _index = _items.length - 1;
+      });
+      _pages.jumpToPage(_index);
+      _toast('Dipindahkan ke Brankas terkunci.');
+    } on PlatformException catch (e) {
+      _toast(e.message ?? 'Tidak dapat mengunci media.');
+    }
+  }
+
   void _onMenu(String value) {
     switch (value) {
       case 'detail':
         showMediaDetails(context, backend: widget.backend, item: _current);
       case 'move':
         _moveCurrent();
+      case 'copy_clip':
+        _copyToClipboard();
+      case 'lock':
+        _lockCurrent();
       case 'open_with':
         _run('open_with');
       case 'wallpaper':
@@ -267,11 +322,18 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                         ? bottomInset + 10
                         : barHeight + bottomInset + 4,
                     onToggleChrome: () => setState(() => _chrome = !_chrome),
+                    onShowChrome: () {
+                      if (mounted && !_chrome) setState(() => _chrome = true);
+                    },
                     onAutoHide: () {
                       if (mounted && _chrome) setState(() => _chrome = false);
                     },
                     onFullscreenChanged: (fs) {
                       if (mounted) setState(() => _videoFullscreen = fs);
+                    },
+                    onFrameCaptured: (saved) {
+                      widget.onChanged();
+                      _toast('Frame resolusi penuh disimpan: ${saved.name}');
                     },
                   );
                 }
@@ -363,6 +425,31 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                             child: ListTile(
                               leading: Icon(Icons.drive_file_move_outlined),
                               title: Text('Pindahkan ke folder…'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                          if (!item.isVideo && _canCopyImage)
+                            const PopupMenuItem(
+                              value: 'copy_clip',
+                              child: ListTile(
+                                leading: Icon(Icons.copy_rounded),
+                                title: Text('Salin ke clipboard'),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          PopupMenuItem(
+                            value: 'lock',
+                            child: ListTile(
+                              leading: Icon(
+                                widget.settings.isLocked(item.id)
+                                    ? Icons.lock_open_rounded
+                                    : Icons.lock_outline_rounded,
+                              ),
+                              title: Text(
+                                widget.settings.isLocked(item.id)
+                                    ? 'Buka kunci dari Brankas'
+                                    : 'Kunci di Brankas',
+                              ),
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
@@ -521,11 +608,24 @@ class _ZoomablePhoto extends StatefulWidget {
 class _ZoomablePhotoState extends State<_ZoomablePhoto> {
   final TransformationController _transform = TransformationController();
   bool _zoomed = false;
+  String? _motionPath;
+  VideoPlayerController? _motionCtrl;
+  bool _playingMotion = false;
 
   @override
   void initState() {
     super.initState();
     _transform.addListener(_onTransform);
+    if (!widget.item.isVideo && !widget.item.isAnimatedFormat) {
+      widget.backend
+          .extractMotionVideo(widget.item.id)
+          .then((path) {
+            if (mounted && path != null && path.isNotEmpty) {
+              setState(() => _motionPath = path);
+            }
+          })
+          .catchError((_) {});
+    }
   }
 
   void _onTransform() {
@@ -536,10 +636,34 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
     }
   }
 
+  Future<void> _toggleMotion() async {
+    final path = _motionPath;
+    if (path == null) return;
+    if (_playingMotion) {
+      await _motionCtrl?.pause();
+      if (mounted) setState(() => _playingMotion = false);
+      return;
+    }
+    try {
+      _motionCtrl ??= VideoPlayerController.file(File(path));
+      if (!_motionCtrl!.value.isInitialized) {
+        await _motionCtrl!.initialize();
+        await _motionCtrl!.setLooping(true);
+      }
+      if (!mounted) return;
+      await _motionCtrl!.seekTo(Duration.zero);
+      await _motionCtrl!.play();
+      setState(() => _playingMotion = true);
+    } catch (_) {
+      if (mounted) setState(() => _playingMotion = false);
+    }
+  }
+
   @override
   void dispose() {
     _transform.removeListener(_onTransform);
     _transform.dispose();
+    _motionCtrl?.dispose();
     super.dispose();
   }
 
@@ -551,47 +675,113 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: widget.onTap,
-      onDoubleTap: _toggleZoom,
-      child: InteractiveViewer(
-        transformationController: _transform,
-        minScale: 1.0,
-        maxScale: 5.0,
-        panEnabled: _zoomed,
-        child: Center(
-          child: Image(
-            image: GapixImageProvider(
-              backend: widget.backend,
-              id: widget.item.id,
-              full: true,
-              size: 2048,
-            ),
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-            frameBuilder: (context, child, frame, sync) {
-              if (frame != null || sync) return child;
-              // Show the cached thumbnail instantly while the full image decodes.
-              return Image(
-                image: GapixImageProvider(
-                  backend: widget.backend,
-                  id: widget.item.id,
-                  size: 400,
-                ),
-                fit: BoxFit.contain,
-              );
-            },
-            errorBuilder: (_, _, _) => Image(
-              image: GapixImageProvider(
-                backend: widget.backend,
-                id: widget.item.id,
-                size: 400,
-              ),
-              fit: BoxFit.contain,
+    final rawFormat = widget.item.isAnimatedFormat;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onTap: widget.onTap,
+          onDoubleTap: _toggleZoom,
+          onLongPressStart: _motionPath != null ? (_) => _toggleMotion() : null,
+          onLongPressEnd: _motionPath != null
+              ? (_) {
+                  if (_playingMotion) _toggleMotion();
+                }
+              : null,
+          child: InteractiveViewer(
+            transformationController: _transform,
+            minScale: 1.0,
+            maxScale: 5.0,
+            panEnabled: _zoomed,
+            child: Center(
+              child:
+                  _playingMotion &&
+                      _motionCtrl != null &&
+                      _motionCtrl!.value.isInitialized
+                  ? AspectRatio(
+                      aspectRatio: _motionCtrl!.value.aspectRatio,
+                      child: VideoPlayer(_motionCtrl!),
+                    )
+                  : Image(
+                      image: GapixImageProvider(
+                        backend: widget.backend,
+                        id: widget.item.id,
+                        full: true,
+                        size: 2048,
+                        raw: rawFormat,
+                      ),
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      frameBuilder: (context, child, frame, sync) {
+                        if (frame != null || sync) return child;
+                        return Image(
+                          image: GapixImageProvider(
+                            backend: widget.backend,
+                            id: widget.item.id,
+                            size: 400,
+                          ),
+                          fit: BoxFit.contain,
+                        );
+                      },
+                      errorBuilder: (_, _, _) => Image(
+                        image: GapixImageProvider(
+                          backend: widget.backend,
+                          id: widget.item.id,
+                          size: 400,
+                        ),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
             ),
           ),
         ),
-      ),
+        if (_motionPath != null || widget.item.isGif)
+          Positioned(
+            right: 16,
+            top: MediaQuery.paddingOf(context).top + 64,
+            child: Material(
+              color: _playingMotion
+                  ? Colors.white
+                  : Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: _motionPath != null ? _toggleMotion : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _motionPath != null
+                            ? (_playingMotion
+                                  ? Icons.motion_photos_pause_rounded
+                                  : Icons.motion_photos_on_rounded)
+                            : Icons.gif_box_outlined,
+                        size: 16,
+                        color: _playingMotion ? Colors.black : Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _motionPath != null
+                            ? (_playingMotion ? 'LIVE · Putar' : 'LIVE')
+                            : 'GIF',
+                        style: TextStyle(
+                          color: _playingMotion ? Colors.black : Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

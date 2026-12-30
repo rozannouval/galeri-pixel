@@ -84,6 +84,7 @@ class AppSettings extends ChangeNotifier {
     lastSeenVersion = _prefs.getString('lastSeenVersion') ?? '';
     onboardingDone = _prefs.getBool('onboardingDone') ?? false;
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
+    lockedIds = (_prefs.getStringList('lockedIds') ?? const []).toSet();
   }
 
   static const String defaultHost = 'gapix';
@@ -144,6 +145,7 @@ class AppSettings extends ChangeNotifier {
   late String lastSeenVersion;
   late bool onboardingDone;
   late Set<String> favorites;
+  late Set<String> lockedIds;
 
   T _enum<T extends Enum>(List<T> values, String key, T fallback) {
     final name = _prefs.getString(key);
@@ -280,6 +282,20 @@ class AppSettings extends ChangeNotifier {
 
   bool isFavorite(String id) => favorites.contains(id);
 
+  bool isLocked(String id) => lockedIds.contains(id);
+
+  void setLocked(Iterable<String> ids, bool locked) {
+    final next = {...lockedIds};
+    if (locked) {
+      next.addAll(ids);
+    } else {
+      next.removeAll(ids);
+    }
+    lockedIds = next;
+    _prefs.setStringList('lockedIds', next.toList());
+    _changed();
+  }
+
   void setFavorites(Iterable<String> ids, bool value) {
     final next = {...favorites};
     if (value) {
@@ -298,6 +314,7 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> resetPreferences() async {
     final keepFavs = favorites.toList();
+    final keepLocked = lockedIds.toList();
     final keepSeen = lastSeenVersion;
     final keepStar = starSeen;
     final keepOnboarding = onboardingDone;
@@ -305,6 +322,7 @@ class AppSettings extends ChangeNotifier {
     if (keepStar) await _prefs.setBool('starSeen', true);
     if (keepOnboarding) await _prefs.setBool('onboardingDone', true);
     await _prefs.setStringList('favorites', keepFavs);
+    await _prefs.setStringList('lockedIds', keepLocked);
     if (keepSeen.isNotEmpty) {
       await _prefs.setString('lastSeenVersion', keepSeen);
     }

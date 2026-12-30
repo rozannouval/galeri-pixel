@@ -202,10 +202,17 @@ public class Share extends Service {
                 int number = random.nextInt(10000);
                 long secret = random.nextLong();
                 pin = String.format(Locale.ROOT, "%04d", number);
+                ArrayList<String> lockedList = i.getStringArrayListExtra("locked");
+                Set<String> lockedSet =
+                    lockedList == null ? Collections.emptySet() : new HashSet<>(lockedList);
                 InetAddress bindIp = ip;
                 Server created =
                     new Server(
-                        this, InetAddress.getByName("127.0.0.1"), writable, Long.toString(secret));
+                        this,
+                        InetAddress.getByName("127.0.0.1"),
+                        writable,
+                        Long.toString(secret),
+                        lockedSet);
                 int port;
                 synchronized (Share.class) {
                   if (closed) {

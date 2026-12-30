@@ -360,10 +360,13 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final hasText = widget.captions.isNotEmpty;
-    const pinkPill = Color(0xFFFF85B3);
-    const pillBg = Color(0xFF261B38);
-    const activePurple = Color(0xFF5A378E);
+    final pillBg = scheme.surfaceContainerHigh;
+    final activePill = scheme.secondaryContainer;
+    final onActivePill = scheme.onSecondaryContainer;
+    final accent = scheme.tertiaryContainer;
+    final onAccent = scheme.onTertiaryContainer;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -377,33 +380,25 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                   width: 44,
                   child: Text(
                     '${(_active.scale * 100).round()}%',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: scheme.onSurface,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
                 Expanded(
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      activeTrackColor: pinkPill,
-                      thumbColor: pinkPill,
-                      inactiveTrackColor: Colors.white24,
-                      trackHeight: 4,
+                  child: Slider(
+                    value: _active.scale.clamp(
+                      EditorCaption.minScale,
+                      EditorCaption.maxScale,
                     ),
-                    child: Slider(
-                      value: _active.scale.clamp(
-                        EditorCaption.minScale,
-                        EditorCaption.maxScale,
-                      ),
-                      min: EditorCaption.minScale,
-                      max: EditorCaption.maxScale,
-                      onChanged: (v) {
-                        _active.scale = v;
-                        widget.onChanged();
-                      },
-                    ),
+                    min: EditorCaption.minScale,
+                    max: EditorCaption.maxScale,
+                    onChanged: (v) {
+                      _active.scale = v;
+                      widget.onChanged();
+                    },
                   ),
                 ),
                 Tooltip(
@@ -411,9 +406,9 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                   child: IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: widget.onEditText,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.edit_outlined,
-                      color: Colors.white70,
+                      color: scheme.onSurfaceVariant,
                       size: 20,
                     ),
                   ),
@@ -423,9 +418,9 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                   child: IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: widget.onDeleteText,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.delete_outline_rounded,
-                      color: Colors.white70,
+                      color: scheme.onSurfaceVariant,
                       size: 20,
                     ),
                   ),
@@ -438,8 +433,8 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: pinkPill,
-                foregroundColor: const Color(0xFF3E0A22),
+                backgroundColor: accent,
+                foregroundColor: onAccent,
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 22),
               ),
@@ -453,7 +448,7 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(
               'Cubit dengan 2 jari untuk mengubah ukuran · ${captionAlignLabel(_active.align)}',
-              style: const TextStyle(color: Colors.white54, fontSize: 11),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
             ),
           ),
           SizedBox(
@@ -478,13 +473,13 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                               shape: BoxShape.circle,
                               color: pillBg,
                               border: Border.all(
-                                color: Colors.white38,
+                                color: scheme.outlineVariant,
                                 width: 1.2,
                               ),
                             ),
                             child: Icon(
                               captionAlignIcon(_active.align),
-                              color: Colors.white,
+                              color: scheme.onSurface,
                               size: 20,
                             ),
                           ),
@@ -515,19 +510,21 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: selected ? activePurple : pillBg,
+                                    color: selected ? activePill : pillBg,
                                     borderRadius: BorderRadius.circular(20),
                                     border: selected
                                         ? Border.all(
-                                            color: Colors.white60,
-                                            width: 1,
+                                            color: scheme.primary,
+                                            width: 1.2,
                                           )
                                         : null,
                                   ),
                                   child: Text(
                                     f.name,
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: selected
+                                          ? onActivePill
+                                          : scheme.onSurface,
                                       fontFamily: f.family,
                                       fontWeight: f.weight,
                                       fontStyle: f.style,
@@ -578,8 +575,8 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                                   border: Border.all(
                                     color: _active.color.toARGB32() ==
                                             c.toARGB32()
-                                        ? pinkPill
-                                        : Colors.white38,
+                                        ? scheme.primary
+                                        : scheme.outlineVariant,
                                     width: _active.color.toARGB32() ==
                                             c.toARGB32()
                                         ? 3
@@ -618,9 +615,9 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                   IconButton(
                     tooltip: 'Tambah teks',
                     onPressed: widget.onAddText,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.keyboard_alt_outlined,
-                      color: Colors.white70,
+                      color: scheme.onSurfaceVariant,
                       size: 21,
                     ),
                   ),
@@ -635,14 +632,14 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: _subMode == 0 ? pinkPill : Colors.transparent,
+                        color: _subMode == 0 ? accent : Colors.transparent,
                         borderRadius: BorderRadius.circular(22),
                       ),
                       child: Icon(
                         Icons.text_fields_rounded,
                         color: _subMode == 0
-                            ? const Color(0xFF3E0A22)
-                            : Colors.white70,
+                            ? onAccent
+                            : scheme.onSurfaceVariant,
                         size: 21,
                       ),
                     ),
@@ -658,14 +655,14 @@ class _EditorTextToolbarState extends State<EditorTextToolbar> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: _subMode == 1 ? pinkPill : Colors.transparent,
+                        color: _subMode == 1 ? accent : Colors.transparent,
                         borderRadius: BorderRadius.circular(22),
                       ),
                       child: Icon(
                         Icons.palette_outlined,
                         color: _subMode == 1
-                            ? const Color(0xFF3E0A22)
-                            : Colors.white70,
+                            ? onAccent
+                            : scheme.onSurfaceVariant,
                         size: 21,
                       ),
                     ),
@@ -696,6 +693,7 @@ class StraightenRuler extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onDoubleTap: () {
@@ -712,12 +710,20 @@ class StraightenRuler extends StatelessWidget {
       child: Container(
         height: 48,
         decoration: BoxDecoration(
-          color: const Color(0xFF261B38),
+          color: scheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: CustomPaint(
-          painter: _RulerPainter(angle: angle),
+          painter: _RulerPainter(
+            angle: angle,
+            minorColor: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+            majorColor: scheme.onSurfaceVariant.withValues(alpha: 0.78),
+            needleColor: scheme.primary,
+          ),
           size: Size.infinite,
         ),
       ),
@@ -726,8 +732,17 @@ class StraightenRuler extends StatelessWidget {
 }
 
 class _RulerPainter extends CustomPainter {
-  const _RulerPainter({required this.angle});
+  const _RulerPainter({
+    required this.angle,
+    required this.minorColor,
+    required this.majorColor,
+    required this.needleColor,
+  });
+
   final double angle;
+  final Color minorColor;
+  final Color majorColor;
+  final Color needleColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -735,10 +750,10 @@ class _RulerPainter extends CustomPainter {
     final midY = size.height / 2;
     const pxPerDeg = 5.5;
     final minorPaint = Paint()
-      ..color = Colors.white38
+      ..color = minorColor
       ..strokeWidth = 1.2;
     final majorPaint = Paint()
-      ..color = Colors.white70
+      ..color = majorColor
       ..strokeWidth = 1.6;
 
     for (var deg = -45; deg <= 45; deg += 2) {
@@ -757,12 +772,15 @@ class _RulerPainter extends CustomPainter {
       Offset(midX, 4),
       Offset(midX, size.height - 4),
       Paint()
-        ..color = Colors.white
-        ..strokeWidth = 2.0
+        ..color = needleColor
+        ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round,
     );
   }
 
   @override
-  bool shouldRepaint(_RulerPainter old) => old.angle != angle;
+  bool shouldRepaint(_RulerPainter old) =>
+      old.angle != angle ||
+      old.needleColor != needleColor ||
+      old.minorColor != minorColor;
 }

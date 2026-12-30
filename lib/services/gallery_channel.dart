@@ -13,7 +13,7 @@ GallerySnapshot _parseSnapshot(String raw) =>
 abstract class GalleryBackend {
   Future<GallerySnapshot> read();
   Future<Uint8List> thumb(String id, {int side = 400});
-  Future<Uint8List> file(String id, {int maxSide = 2048});
+  Future<Uint8List> file(String id, {int maxSide = 2048, bool raw = false});
   Future<MediaDetails> details(String id);
   Future<void> requestPermission({String kind = 'media'});
   Future<AppPermissions> permissionStatus();
@@ -25,6 +25,7 @@ abstract class GalleryBackend {
     int minutes = 120,
     bool mdns = true,
     String networkMode = 'otomatis',
+    List<String> lockedIds = const [],
   });
   Future<ShareSession> session();
 
@@ -36,6 +37,13 @@ abstract class GalleryBackend {
   Future<void> openGeo(double lat, double lon);
   Future<int> clearCache();
   Future<AppInfo> appInfo();
+  Future<bool> canAuthenticate();
+  Future<bool> authenticate({required String title, String subtitle = ''});
+  Future<void> shareApp(String text);
+  Future<bool> canCopyImage();
+  Future<bool> copyImageToClipboard(String id);
+  Future<SavedMediaResult> captureVideoFrame(String id, int positionMs);
+  Future<String?> extractMotionVideo(String id);
 }
 
 class MethodChannelGalleryBackend implements GalleryBackend {
@@ -67,10 +75,15 @@ class MethodChannelGalleryBackend implements GalleryBackend {
   }
 
   @override
-  Future<Uint8List> file(String id, {int maxSide = 2048}) async {
+  Future<Uint8List> file(
+    String id, {
+    int maxSide = 2048,
+    bool raw = false,
+  }) async {
     final bytes = await _channel.invokeMethod<Uint8List>('file', {
       'id': id,
       'maxSide': maxSide,
+      'raw': raw,
     });
     if (bytes == null || bytes.isEmpty) {
       throw StateError('Berkas kosong untuk $id');
@@ -104,6 +117,7 @@ class MethodChannelGalleryBackend implements GalleryBackend {
     int minutes = 120,
     bool mdns = true,
     String networkMode = 'otomatis',
+    List<String> lockedIds = const [],
   }) async {
     await _channel.invokeMethod<void>('server', {
       'start': start,
@@ -113,6 +127,7 @@ class MethodChannelGalleryBackend implements GalleryBackend {
       'minutes': minutes,
       'mdns': mdns,
       'networkMode': networkMode,
+      'locked': lockedIds,
     });
   }
 
@@ -169,6 +184,56 @@ class MethodChannelGalleryBackend implements GalleryBackend {
     final raw = await _channel.invokeMethod<String>('appInfo');
     return AppInfo.fromJson(jsonDecode(raw ?? '{}') as Map<String, dynamic>);
   }
+
+  @override
+  Future<bool> canAuthenticate() async =>
+      (await _channel.invokeMethod<bool>('canAuthenticate')) ?? false;
+
+  @override
+  Future<bool> authenticate({
+    required String title,
+    String subtitle = '',
+  }) async {
+    final ok = await _channel.invokeMethod<bool>('authenticate', {
+      'title': title,
+      'subtitle': subtitle,
+    });
+    return ok ?? false;
+  }
+
+  @override
+  Future<void> shareApp(String text) async {
+    await _channel.invokeMethod<void>('shareApp', {'text': text});
+  }
+
+  @override
+  Future<bool> canCopyImage() async =>
+      (await _channel.invokeMethod<bool>('canCopyImage')) ?? false;
+
+  @override
+  Future<bool> copyImageToClipboard(String id) async {
+    final ok = await _channel.invokeMethod<bool>('copyImageToClipboard', {
+      'id': id,
+    });
+    return ok ?? false;
+  }
+
+  @override
+  Future<SavedMediaResult> captureVideoFrame(String id, int positionMs) async {
+    final raw = await _channel.invokeMethod<String>('captureVideoFrame', {
+      'id': id,
+      'positionMs': positionMs,
+    });
+    if (raw == null || raw.isEmpty) {
+      throw StateError('Gagal mengambil frame video.');
+    }
+    return SavedMediaResult.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
+
+  @override
+  Future<String?> extractMotionVideo(String id) async {
+    return _channel.invokeMethod<String>('extractMotionVideo', {'id': id});
+  }
 }
 
 class GapixImageProvider extends ImageProvider<GapixImageProvider> {
@@ -177,12 +242,14 @@ class GapixImageProvider extends ImageProvider<GapixImageProvider> {
     required this.id,
     this.full = false,
     this.size = 400,
+    this.raw = false,
   });
 
   final GalleryBackend backend;
   final String id;
   final bool full;
   final int size;
+  final bool raw;
 
   @override
   Future<GapixImageProvider> obtainKey(ImageConfiguration configuration) {
@@ -206,7 +273,7 @@ class GapixImageProvider extends ImageProvider<GapixImageProvider> {
     ImageDecoderCallback decode,
   ) async {
     final Uint8List bytes = key.full
-        ? await key.backend.file(key.id, maxSide: key.size)
+        ? await key.backend.file(key.id, maxSide: key.size, raw: key.raw)
         : await key.backend.thumb(key.id, side: key.size);
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     return decode(buffer);
@@ -219,9 +286,11 @@ class GapixImageProvider extends ImageProvider<GapixImageProvider> {
         other.id == id &&
         other.full == full &&
         other.size == size &&
+        other.raw == raw &&
         identical(other.backend, backend);
   }
 
   @override
-  int get hashCode => Object.hash(id, full, size, identityHashCode(backend));
+  int get hashCode =>
+      Object.hash(id, full, size, raw, identityHashCode(backend));
 }

@@ -68,6 +68,77 @@ final class ImageEditor {
     return stem + "_edit_" + stamp + ".jpg";
   }
 
+  /** Fast 3-pass separable box blur approximating a smooth Gaussian blur. */
+  private static Bitmap blurBitmap(Bitmap src, double strength) {
+    int origW = src.getWidth();
+    int origH = src.getHeight();
+    int maxWork = 960;
+    float scale = Math.min(1f, (float) maxWork / Math.max(origW, origH));
+    int w = Math.max(16, Math.round(origW * scale));
+    int h = Math.max(16, Math.round(origH * scale));
+    Bitmap work =
+        (w != origW || h != origH)
+            ? Bitmap.createScaledBitmap(src, w, h, true)
+            : src.copy(Bitmap.Config.ARGB_8888, true);
+    int radius = Math.max(2, Math.min(28, (int) Math.round(strength * 24.0)));
+    int[] pix = new int[w * h];
+    int[] tmp = new int[w * h];
+    work.getPixels(pix, 0, w, 0, 0, w, h);
+    int win = radius * 2 + 1;
+    for (int pass = 0; pass < 3; pass++) {
+      // Horizontal pass
+      for (int y = 0; y < h; y++) {
+        int rowOff = y * w;
+        int rSum = 0, gSum = 0, bSum = 0;
+        for (int i = -radius; i <= radius; i++) {
+          int c = pix[rowOff + Math.max(0, Math.min(w - 1, i))];
+          rSum += (c >> 16) & 0xFF;
+          gSum += (c >> 8) & 0xFF;
+          bSum += c & 0xFF;
+        }
+        for (int x = 0; x < w; x++) {
+          tmp[rowOff + x] =
+              0xFF000000 | ((rSum / win) << 16) | ((gSum / win) << 8) | (bSum / win);
+          int addX = Math.min(w - 1, x + radius + 1);
+          int remX = Math.max(0, x - radius);
+          int cAdd = pix[rowOff + addX];
+          int cRem = pix[rowOff + remX];
+          rSum += ((cAdd >> 16) & 0xFF) - ((cRem >> 16) & 0xFF);
+          gSum += ((cAdd >> 8) & 0xFF) - ((cRem >> 8) & 0xFF);
+          bSum += (cAdd & 0xFF) - (cRem & 0xFF);
+        }
+      }
+      // Vertical pass
+      for (int x = 0; x < w; x++) {
+        int rSum = 0, gSum = 0, bSum = 0;
+        for (int i = -radius; i <= radius; i++) {
+          int c = tmp[Math.max(0, Math.min(h - 1, i)) * w + x];
+          rSum += (c >> 16) & 0xFF;
+          gSum += (c >> 8) & 0xFF;
+          bSum += c & 0xFF;
+        }
+        for (int y = 0; y < h; y++) {
+          pix[y * w + x] =
+              0xFF000000 | ((rSum / win) << 16) | ((gSum / win) << 8) | (bSum / win);
+          int addY = Math.min(h - 1, y + radius + 1);
+          int remY = Math.max(0, y - radius);
+          int cAdd = tmp[addY * w + x];
+          int cRem = tmp[remY * w + x];
+          rSum += ((cAdd >> 16) & 0xFF) - ((cRem >> 16) & 0xFF);
+          gSum += ((cAdd >> 8) & 0xFF) - ((cRem >> 8) & 0xFF);
+          bSum += (cAdd & 0xFF) - (cRem & 0xFF);
+        }
+      }
+    }
+    work.setPixels(pix, 0, w, 0, 0, w, h);
+    if (w != origW || h != origH) {
+      Bitmap scaled = Bitmap.createScaledBitmap(work, origW, origH, true);
+      work.recycle();
+      return scaled;
+    }
+    return work;
+  }
+
   @SuppressWarnings("unchecked")
   static String saveEdited(Context ctx, Media m, Map<String, Object> args) throws Exception {
     ContentResolver cr = ctx.getContentResolver();
@@ -216,6 +287,90 @@ final class ImageEditor {
         Paint vp = new Paint(Paint.ANTI_ALIAS_FLAG);
         vp.setShader(grad);
         canvas.drawRect(0, 0, cw, ch, vp);
+      }
+
+      // Optional blur layer (full, radial focus-keep-sharp, or brushed regions)
+      Object blurModeObj = args.get("blurMode");
+      String blurMode = blurModeObj instanceof String ? (String) blurModeObj : "none";
+      double blurStrength = Math.max(0.0, Math.min(1.0, asDouble(args.get("blurStrength"), 0.0)));
+      if (!"none".equals(blurMode) && blurStrength > 0.02) {
+        Bitmap blurred = blurBitmap(out, blurStrength);
+        try {
+          if ("full".equals(blurMode)) {
+            canvas.drawBitmap(blurred, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+          } else if ("radial".equals(blurMode)) {
+            float bx = cw * (float) asDouble(args.get("blurX"), 0.5);
+            float by = ch * (float) asDouble(args.get("blurY"), 0.5);
+            float br =
+                Math.min(cw, ch)
+                    * (float) Math.max(0.08, Math.min(0.95, asDouble(args.get("blurRadius"), 0.32)));
+            Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mask.setShader(
+                new RadialGradient(
+                    bx,
+                    by,
+                    br * 1.45f,
+                    new int[] {Color.TRANSPARENT, Color.TRANSPARENT, Color.WHITE},
+                    new float[] {0f, 0.58f, 1f},
+                    Shader.TileMode.CLAMP));
+            mask.setBlendMode(android.graphics.BlendMode.DST_IN);
+            int layer = canvas.saveLayer(0, 0, cw, ch, null);
+            canvas.drawBitmap(blurred, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+            canvas.drawRect(0, 0, cw, ch, mask);
+            canvas.restoreToCount(layer);
+          } else if ("brush".equals(blurMode)) {
+            Object bsObj = args.get("blurStrokes");
+            if (bsObj instanceof List<?> && !((List<?>) bsObj).isEmpty()) {
+              int minSide = Math.min(cw, ch);
+              Bitmap maskBmp = Bitmap.createBitmap(cw, ch, Bitmap.Config.ALPHA_8);
+              Canvas maskCanvas = new Canvas(maskBmp);
+              for (Object item : (List<?>) bsObj) {
+                if (!(item instanceof Map<?, ?>)) continue;
+                Map<?, ?> stroke = (Map<?, ?>) item;
+                Object ptsObj = stroke.get("points");
+                if (!(ptsObj instanceof List<?>)) continue;
+                List<?> pts = (List<?>) ptsObj;
+                if (pts.isEmpty()) continue;
+                double wr = Math.max(0.01, Math.min(0.25, asDouble(stroke.get("width"), 0.06)));
+                Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                bp.setStyle(Paint.Style.STROKE);
+                bp.setStrokeCap(Paint.Cap.ROUND);
+                bp.setStrokeJoin(Paint.Join.ROUND);
+                bp.setColor(Color.WHITE);
+                bp.setStrokeWidth((float) Math.max(8.0, wr * minSide));
+                Path p = new Path();
+                for (int i = 0; i < pts.size(); i++) {
+                  Object pObj = pts.get(i);
+                  if (!(pObj instanceof List<?>)) continue;
+                  List<?> xy = (List<?>) pObj;
+                  if (xy.size() < 2) continue;
+                  float px = (float) (asDouble(xy.get(0), 0.0) * cw);
+                  float py = (float) (asDouble(xy.get(1), 0.0) * ch);
+                  if (i == 0) p.moveTo(px, py);
+                  else p.lineTo(px, py);
+                }
+                if (pts.size() == 1 && pts.get(0) instanceof List<?>) {
+                  List<?> xy = (List<?>) pts.get(0);
+                  if (xy.size() >= 2) {
+                    p.lineTo(
+                        (float) (asDouble(xy.get(0), 0.0) * cw) + 0.1f,
+                        (float) (asDouble(xy.get(1), 0.0) * ch) + 0.1f);
+                  }
+                }
+                maskCanvas.drawPath(p, bp);
+              }
+              Paint dstIn = new Paint(Paint.FILTER_BITMAP_FLAG);
+              dstIn.setBlendMode(android.graphics.BlendMode.DST_IN);
+              int layer = canvas.saveLayer(0, 0, cw, ch, null);
+              canvas.drawBitmap(blurred, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+              canvas.drawBitmap(maskBmp, 0, 0, dstIn);
+              canvas.restoreToCount(layer);
+              maskBmp.recycle();
+            }
+          }
+        } finally {
+          blurred.recycle();
+        }
       }
 
       Object strokesObj = args.get("strokes");

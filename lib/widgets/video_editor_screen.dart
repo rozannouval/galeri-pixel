@@ -8,6 +8,7 @@ import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../utils/color_matrix.dart';
 import 'editor_text_layer.dart';
+import 'glass.dart';
 
 class VideoEditorScreen extends StatefulWidget {
   const VideoEditorScreen({
@@ -91,11 +92,6 @@ extension _VideoAspectMeta on _VideoAspect {
 
 class _VideoEditorScreenState extends State<VideoEditorScreen>
     with WidgetsBindingObserver {
-  static const _bg = Color(0xFF000000);
-  static const _tileIdle = Color(0xFF261B38);
-  static const _tileActive = Color(0xFF4D3477);
-  static const _pinkPill = Color(0xFFFF85B3);
-
   late final player = VideoPlayerController.contentUri(
     Uri.parse(widget.item.uri),
     videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
@@ -690,37 +686,43 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
   }
 
   Widget _buildTopBar() {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
       child: Row(
         children: [
           IconButton(
             tooltip: 'Tutup',
-            color: Colors.white,
+            color: scheme.onSurface,
             onPressed: () async {
               final nav = Navigator.of(context);
               if (await _confirmDiscard()) nav.pop();
             },
             icon: const Icon(Icons.close_rounded, size: 26),
           ),
-          const Spacer(),
+          Expanded(
+            child: Text(
+              'Edit Video',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
           FilledButton(
             onPressed: _isDirty && !saving && !picking ? save : null,
             style: FilledButton.styleFrom(
-              backgroundColor: _isDirty ? const Color(0xFFD0BCFF) : _tileIdle,
-              foregroundColor: _isDirty
-                  ? const Color(0xFF381E72)
-                  : Colors.white38,
               minimumSize: const Size(0, 40),
               padding: const EdgeInsets.symmetric(horizontal: 18),
             ),
             child: saving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Color(0xFF381E72),
+                      color: scheme.onPrimary,
                     ),
                   )
                 : const Text('Simpan salinan'),
@@ -813,6 +815,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
   }
 
   Widget _buildTrimControls() {
+    final scheme = Theme.of(context).colorScheme;
     final r = trim!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -835,19 +838,29 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                   audio: false,
                 ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
-                    color: _tileIdle,
+                    color: scheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.schedule, size: 15, color: Colors.white70),
+                      Icon(
+                        Icons.schedule,
+                        size: 15,
+                        color: scheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         '${time(r.start)} – ${time(r.end)}',
-                        style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ],
                   ),
@@ -856,19 +869,19 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
               const Spacer(),
               Text(
                 'Hasil ${time(duration)}',
-                style: const TextStyle(
-                  color: _pinkPill,
+                style: TextStyle(
+                  color: scheme.primary,
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              activeTrackColor: _pinkPill,
-              inactiveTrackColor: Colors.white24,
-              thumbColor: Colors.white,
+              activeTrackColor: scheme.primary,
+              inactiveTrackColor: scheme.surfaceContainerHighest,
+              thumbColor: scheme.primary,
               trackHeight: 5,
             ),
             child: RangeSlider(
@@ -890,12 +903,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
           if (r.end - r.start > 300)
             Row(
               children: [
-                const Icon(Icons.content_cut_rounded, size: 18, color: Colors.white70),
+                Icon(
+                  Icons.content_cut_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Buang bagian tengah',
-                    style: TextStyle(color: Colors.white, fontSize: 13),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 13),
                   ),
                 ),
                 Switch(
@@ -916,9 +933,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
           if (cut != null)
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                activeTrackColor: const Color(0xFFFF6B6B),
-                inactiveTrackColor: Colors.white24,
-                thumbColor: const Color(0xFFFF6B6B),
+                activeTrackColor: scheme.error,
+                inactiveTrackColor: scheme.surfaceContainerHighest,
+                thumbColor: scheme.error,
                 trackHeight: 4,
               ),
               child: RangeSlider(
@@ -942,6 +959,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
   }
 
   Widget _buildCropControls() {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
       child: Column(
@@ -949,8 +967,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
         children: [
           Text(
             '${_straighten.round()}°',
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: scheme.onSurface,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -1005,18 +1023,24 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: _aspect == a ? _tileActive : _tileIdle,
+                          color: _aspect == a
+                              ? scheme.secondaryContainer
+                              : scheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(18),
                           border: _aspect == a
-                              ? Border.all(color: Colors.white54, width: 1)
+                              ? Border.all(color: scheme.primary, width: 1.2)
                               : null,
                         ),
                         child: Text(
                           a.label,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _aspect == a
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurface,
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: _aspect == a
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                           ),
                         ),
                       ),
@@ -1031,6 +1055,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
   }
 
   Widget _buildAdjustControls() {
+    final scheme = Theme.of(context).colorScheme;
     final val = _adj[_adjustKey]!;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1043,32 +1068,24 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                 width: 44,
                 child: Text(
                   '${(val * 100).round()}',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: scheme.onSurface,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
                 ),
               ),
               Expanded(
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: const Color(0xFFD0BCFF),
-                    thumbColor: const Color(0xFFD0BCFF),
-                    inactiveTrackColor: Colors.white24,
-                    trackHeight: 4,
-                  ),
-                  child: Slider(
-                    min: _adjustKey.min,
-                    max: 1.0,
-                    value: val.clamp(_adjustKey.min, 1.0),
-                    onChanged: (v) => setState(() => _adj[_adjustKey] = v),
-                  ),
+                child: Slider(
+                  min: _adjustKey.min,
+                  max: 1.0,
+                  value: val.clamp(_adjustKey.min, 1.0),
+                  onChanged: (v) => setState(() => _adj[_adjustKey] = v),
                 ),
               ),
               IconButton(
                 tooltip: 'Reset ${_adjustKey.label}',
-                color: Colors.white70,
+                color: scheme.onSurfaceVariant,
                 iconSize: 20,
                 onPressed: () => setState(() => _adj[_adjustKey] = 0),
                 icon: const Icon(Icons.replay_rounded),
@@ -1117,6 +1134,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
   }
 
   Widget _buildAudioControls() {
+    final scheme = Theme.of(context).colorScheme;
     Widget gainRow(String label, double value, ValueChanged<double> change) {
       return Row(
         children: [
@@ -1124,28 +1142,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
             width: 82,
             child: Text(
               label,
-              style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
             ),
           ),
           Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                activeTrackColor: const Color(0xFFD0BCFF),
-                thumbColor: const Color(0xFFD0BCFF),
-                inactiveTrackColor: Colors.white24,
-                trackHeight: 4,
-              ),
-              child: Slider(
-                value: value.clamp(0, 1000),
-                max: 1000,
-                onChanged: (v) {
-                  setState(() {
-                    change(v);
-                    if (label == 'Suara video') _muted = v <= 0.1;
-                  });
-                  updateGain();
-                },
-              ),
+            child: Slider(
+              value: value.clamp(0, 1000),
+              max: 1000,
+              onChanged: (v) {
+                setState(() {
+                  change(v);
+                  if (label == 'Suara video') _muted = v <= 0.1;
+                });
+                updateGain();
+              },
             ),
           ),
           SizedBox(
@@ -1153,7 +1163,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
             child: Text(
               '${value.round()}%',
               textAlign: TextAlign.right,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: TextStyle(color: scheme.onSurface, fontSize: 12),
             ),
           ),
         ],
@@ -1171,8 +1181,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
               Expanded(
                 child: FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: _tileIdle,
-                    foregroundColor: Colors.white,
                     minimumSize: const Size(0, 40),
                   ),
                   onPressed: picking ? null : pickMusic,
@@ -1185,7 +1193,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
               if (track != null)
                 IconButton(
                   tooltip: 'Hapus musik',
-                  color: Colors.white70,
+                  color: scheme.onSurfaceVariant,
                   onPressed: () {
                     pause();
                     music?.dispose();
@@ -1234,6 +1242,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
   }
 
   Widget _buildTabBar() {
+    final scheme = Theme.of(context).colorScheme;
     const items = [
       (_VideoTab.potong, 'Potong'),
       (_VideoTab.pangkas, 'Pangkas'),
@@ -1243,7 +1252,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
       (_VideoTab.audio, 'Audio'),
     ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -1262,19 +1271,18 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(24),
-                      border: _tab == tab
-                          ? Border.all(color: Colors.white70, width: 1.2)
-                          : null,
                       color: _tab == tab
-                          ? const Color(0xFF1A1226)
+                          ? scheme.secondaryContainer
                           : Colors.transparent,
                     ),
                     child: Text(
                       label,
                       style: TextStyle(
-                        color: _tab == tab ? Colors.white : Colors.white70,
+                        color: _tab == tab
+                            ? scheme.onSecondaryContainer
+                            : scheme.onSurfaceVariant,
                         fontWeight: _tab == tab
-                            ? FontWeight.w600
+                            ? FontWeight.w700
                             : FontWeight.w500,
                         fontSize: 13.5,
                       ),
@@ -1290,6 +1298,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final r = trim;
     final vignette = _adj[_VideoAdjustKey.vignette]!;
 
@@ -1300,21 +1309,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
         final nav = Navigator.of(context);
         if (await _confirmDiscard()) nav.pop();
       },
-      child: Theme(
-        data: Theme.of(
-          context,
-        ).copyWith(brightness: Brightness.dark, scaffoldBackgroundColor: _bg),
-        child: Scaffold(
-          backgroundColor: _bg,
-          body: SafeArea(
+      child: Scaffold(
+        body: GlassBackdrop(
+          child: SafeArea(
             child: failed
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
+                        Text(
                           'Video tidak dapat dibuka.',
-                          style: TextStyle(color: Colors.white70),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: 12),
                         FilledButton.tonal(
@@ -1333,7 +1338,21 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
                         _buildTopBar(),
                         if (saving) const LinearProgressIndicator(),
                         Expanded(
-                          child: LayoutBuilder(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.black,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: scheme.outlineVariant.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(24),
+                                child: LayoutBuilder(
                             builder: (context, constraints) {
                               final box = Size(
                                 constraints.maxWidth,
@@ -1532,27 +1551,45 @@ class _VideoEditorScreenState extends State<VideoEditorScreen>
 
                               return stack;
                             },
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                        // Active tool panel
-                        switch (_tab) {
-                          _VideoTab.potong => _buildTrimControls(),
-                          _VideoTab.pangkas => _buildCropControls(),
-                          _VideoTab.sesuaikan => _buildAdjustControls(),
-                          _VideoTab.filter => _buildFilterControls(),
-                          _VideoTab.teks => EditorTextToolbar(
-                            captions: _captions,
-                            selectedIndex: _captionIndex,
-                            onSelectIndex: (i) =>
-                                setState(() => _captionIndex = i),
-                            onAddText: () => _enterText(),
-                            onEditText: () => _enterText(edit: true),
-                            onDeleteText: _deleteCaption,
-                            onChanged: () => setState(() {}),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                          child: GlassPanel(
+                            radius: 26,
+                            fallback: scheme.surfaceContainerLow,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8, bottom: 2),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  switch (_tab) {
+                                    _VideoTab.potong => _buildTrimControls(),
+                                    _VideoTab.pangkas => _buildCropControls(),
+                                    _VideoTab.sesuaikan =>
+                                      _buildAdjustControls(),
+                                    _VideoTab.filter => _buildFilterControls(),
+                                    _VideoTab.teks => EditorTextToolbar(
+                                      captions: _captions,
+                                      selectedIndex: _captionIndex,
+                                      onSelectIndex: (i) =>
+                                          setState(() => _captionIndex = i),
+                                      onAddText: () => _enterText(),
+                                      onEditText: () => _enterText(edit: true),
+                                      onDeleteText: _deleteCaption,
+                                      onChanged: () => setState(() {}),
+                                    ),
+                                    _VideoTab.audio => _buildAudioControls(),
+                                  },
+                                  _buildTabBar(),
+                                ],
+                              ),
+                            ),
                           ),
-                          _VideoTab.audio => _buildAudioControls(),
-                        },
-                        _buildTabBar(),
+                        ),
                       ],
                     ),
                   ),
@@ -1578,6 +1615,7 @@ class _RoundTransformBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: label,
       child: InkWell(
@@ -1588,14 +1626,18 @@ class _RoundTransformBtn extends StatelessWidget {
           height: 48,
           decoration: BoxDecoration(
             color: active
-                ? const Color(0xFF4D3477)
-                : const Color(0xFF261B38),
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(24),
             border: active
-                ? Border.all(color: Colors.white54, width: 1)
+                ? Border.all(color: scheme.primary, width: 1.2)
                 : null,
           ),
-          child: Icon(icon, color: Colors.white, size: 22),
+          child: Icon(
+            icon,
+            color: active ? scheme.onSecondaryContainer : scheme.onSurface,
+            size: 22,
+          ),
         ),
       ),
     );
@@ -1619,6 +1661,7 @@ class _ExpressiveToolTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: GestureDetector(
@@ -1633,9 +1676,9 @@ class _ExpressiveToolTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: active ? Colors.white : Colors.white70,
+                  color: active ? scheme.onSurface : scheme.onSurfaceVariant,
                   fontSize: 12,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
               const SizedBox(height: 6),
@@ -1644,17 +1687,23 @@ class _ExpressiveToolTile extends StatelessWidget {
                 height: 46,
                 decoration: BoxDecoration(
                   color: active
-                      ? const Color(0xFF4D3477)
-                      : const Color(0xFF261B38),
+                      ? scheme.secondaryContainer
+                      : scheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(14),
                   border: active
-                      ? Border.all(color: Colors.white54, width: 1)
+                      ? Border.all(color: scheme.primary, width: 1.2)
                       : null,
                 ),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Icon(icon, color: Colors.white, size: 22),
+                    Icon(
+                      icon,
+                      color: active
+                          ? scheme.onSecondaryContainer
+                          : scheme.onSurface,
+                      size: 22,
+                    ),
                     if (dot)
                       Positioned(
                         top: 6,
@@ -1662,9 +1711,9 @@ class _ExpressiveToolTile extends StatelessWidget {
                         child: Container(
                           width: 6,
                           height: 6,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFFFF85B3),
+                            color: scheme.tertiary,
                           ),
                         ),
                       ),

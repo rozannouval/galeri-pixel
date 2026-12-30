@@ -16,6 +16,7 @@ class Media {
   final String id, name, type, album;
   final long size, date, duration;
   final Uri uri;
+  final boolean motion;
 
   Media(Uri u, Cursor c, boolean video, String volume) {
     uri = u;
@@ -26,6 +27,13 @@ class Media {
     date = c.getLong(4) > 0 ? c.getLong(4) : c.getLong(5) * 1000;
     album = c.getString(6) == null ? "Lainnya/" : c.getString(6);
     duration = video ? c.getLong(7) / 1000 : 0;
+    String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+    motion =
+        !video
+            && (lower.endsWith(".mp.jpg")
+                || lower.endsWith(".mp.jpeg")
+                || lower.startsWith("mvimg_")
+                || lower.contains(".mp."));
   }
 
   static ArrayList<Media> read(Context ctx) {

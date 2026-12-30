@@ -208,7 +208,8 @@ function App() {
     [w, width] = state(1),
     [y, scroll] = state(0),
     [height, high] = state(800),
-    [dest, setDest] = state("Pictures/Gapix/");
+    [dest, setDest] = state("Pictures/Gapix/"),
+    [dialogTarget, setDialogTarget] = state(null);
   const last = ref(-1),
     timer = ref(),
     files = ref(),
@@ -380,9 +381,22 @@ function App() {
     a.download = "";
     a.click();
   }
+  function openModal(kind, targetIds = null) {
+    setDialogTarget(targetIds);
+    if (kind === "copy" || kind === "move") {
+      setDest(destOptions[0]?.value || "Pictures/Gapix/");
+    }
+    modal(kind);
+  }
   async function run(op, params = {}, uploads = []) {
     if (busy) return;
+    const keys = dialogTarget ?? [...picked];
+    const deletingViewer =
+      op === "delete" && idx >= 0 && viewer && keys.includes(viewer[0]);
+    const prevLen = media.length;
+    const prevIdx = idx;
     modal("");
+    setDialogTarget(null);
     let success = 0;
     try {
       if (uploads.length) {
@@ -399,19 +413,23 @@ function App() {
           success++;
         }
       } else {
-        if (picked.size > 400) throw Error("Pilih maksimal 400 file.");
+        if (keys.length > 400) throw Error("Pilih maksimal 400 file.");
         progress(
           ["move", "rename", "delete"].includes(op)
             ? "Buka Gapix di HP untuk menyetujui jika diminta…"
             : "Memproses…",
         );
-        await api(op, { keys: [...picked].join(","), ...params });
+        await api(op, { keys: keys.join(","), ...params });
       }
       show(
         op === "new"
           ? "Album siap. Tambahkan media agar tersimpan di HP."
           : "Selesai",
       );
+      if (deletingViewer) {
+        if (prevLen <= 1) move(-1);
+        else move(Math.min(prevIdx, prevLen - 2));
+      }
     } catch (e) {
       show((success ? success + " berhasil. " : "") + e.message);
     } finally {
@@ -705,22 +723,24 @@ function App() {
                   <Icon
                     icon={Plus}
                     text="Buat album"
-                    onClick={() => modal("new")}
+                    onClick={() => openModal("new")}
                   />
                 )}
               </div>
-              {albums.slice(0, 10).map(([f, arr]) => (
-                <button
-                  title={f}
-                  key={f}
-                  onClick={() => navigate("Album", f)}
-                  className={folder === f ? "selected" : ""}
-                >
-                  {arr[0] ? <Thumb a={arr[0]} /> : <Album />}
-                  <span>{base(f)}</span>
-                  <small>{arr.length}</small>
-                </button>
-              ))}
+              <div className="short-list">
+                {albums.map(([f, arr]) => (
+                  <button
+                    title={f}
+                    key={f}
+                    onClick={() => navigate("Album", f)}
+                    className={folder === f ? "selected" : ""}
+                  >
+                    {arr[0] ? <Thumb a={arr[0]} /> : <Album />}
+                    <span>{base(f)}</span>
+                    <small>{arr.length}</small>
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="status">
               <div className="status-row">
@@ -974,29 +994,23 @@ function App() {
                       <Icon
                         icon={Pencil}
                         text="Ubah nama"
-                        onClick={() => modal("rename")}
+                        onClick={() => openModal("rename")}
                       />
                     )}
                     <Icon
                       icon={Copy}
                       text="Salin"
-                      onClick={() => {
-                        setDest(destOptions[0]?.value || "Pictures/Gapix/");
-                        modal("copy");
-                      }}
+                      onClick={() => openModal("copy")}
                     />
                     <Icon
                       icon={FolderInput}
                       text="Pindah"
-                      onClick={() => {
-                        setDest(destOptions[0]?.value || "Pictures/Gapix/");
-                        modal("move");
-                      }}
+                      onClick={() => openModal("move")}
                     />
                     <Icon
                       icon={Trash2}
                       text="Hapus"
-                      onClick={() => modal("delete")}
+                      onClick={() => openModal("delete")}
                     />
                   </>
                 )}
@@ -1029,7 +1043,7 @@ function App() {
                 </h2>
                 {dialog === "delete" ? (
                   <p>
-                    {picked.size} file di HP akan{" "}
+                    {(dialogTarget ?? [...picked]).length} file di HP akan{" "}
                     {data.trash
                       ? "dipindahkan ke sampah."
                       : "dihapus permanen. Tindakan ini tidak bisa dibatalkan."}
@@ -1040,10 +1054,12 @@ function App() {
                       name="name"
                       autoFocus
                       required
-                      placeholder="Nama album"
+                      placeholder={dialog === "rename" ? "Nama berkas" : "Nama album"}
                       defaultValue={
                         dialog === "rename"
-                          ? rows.find((a) => picked.has(a[0]))?.[1]
+                          ? rows.find((a) =>
+                              (dialogTarget ?? [...picked]).includes(a[0]),
+                            )?.[1]
                           : ""
                       }
                     />
@@ -1065,7 +1081,14 @@ function App() {
                   />
                 )}
                 <div>
-                  <button type="button" className="text-btn" onClick={() => modal("")}>
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => {
+                      setDialogTarget(null);
+                      modal("");
+                    }}
+                  >
                     Batal
                   </button>
                   <button className="primary">
@@ -1086,6 +1109,31 @@ function App() {
                   text="Unduh"
                   onClick={() => download([viewer[0]])}
                 />
+                {edit && (
+                  <>
+                    <Icon
+                      icon={Pencil}
+                      text="Ubah nama"
+                      onClick={() => openModal("rename", [viewer[0]])}
+                    />
+                    <Icon
+                      icon={Copy}
+                      text="Salin"
+                      onClick={() => openModal("copy", [viewer[0]])}
+                    />
+                    <Icon
+                      icon={FolderInput}
+                      text="Pindah"
+                      onClick={() => openModal("move", [viewer[0]])}
+                    />
+                    <Icon
+                      icon={Trash2}
+                      text="Hapus"
+                      cls="danger"
+                      onClick={() => openModal("delete", [viewer[0]])}
+                    />
+                  </>
+                )}
               </div>
               <div className="stage" key={viewer[0]}>
                 {viewer[2].startsWith("video/") ? (

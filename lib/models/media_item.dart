@@ -11,6 +11,7 @@ class MediaItem {
     required this.uri,
     required this.durationSec,
     this.sizeBytes = 0,
+    this.isMotion = false,
   });
 
   final String id;
@@ -21,8 +22,18 @@ class MediaItem {
   final String uri;
   final int durationSec;
   final int sizeBytes;
+  final bool isMotion;
 
   bool get isVideo => mimeType.startsWith('video/');
+  bool get isGif =>
+      mimeType == 'image/gif' || name.toLowerCase().endsWith('.gif');
+  bool get isAnimatedWebp =>
+      mimeType == 'image/webp' || name.toLowerCase().endsWith('.webp');
+  bool get isRaw =>
+      mimeType.contains('dng') ||
+      mimeType.contains('raw') ||
+      name.toLowerCase().endsWith('.dng');
+  bool get isAnimatedFormat => isGif || isAnimatedWebp;
 
   String get albumName {
     final parts = album.split('/').where((p) => p.isNotEmpty).toList();
@@ -60,6 +71,7 @@ class MediaItem {
       uri: row[5] as String,
       durationSec: (row[6] as num).toInt(),
       sizeBytes: row.length > 7 ? (row[7] as num).toInt() : 0,
+      isMotion: row.length > 8 && row[8] == true,
     );
   }
 }

@@ -31,8 +31,10 @@ class VideoPage extends StatefulWidget {
     required this.chromeVisible,
     required this.controlsBottom,
     required this.onToggleChrome,
+    this.onShowChrome,
     this.onAutoHide,
     this.onFullscreenChanged,
+    this.onFrameCaptured,
   });
 
   final MediaItem item;
@@ -42,8 +44,10 @@ class VideoPage extends StatefulWidget {
   final bool chromeVisible;
   final double controlsBottom;
   final VoidCallback onToggleChrome;
+  final VoidCallback? onShowChrome;
   final VoidCallback? onAutoHide;
   final ValueChanged<bool>? onFullscreenChanged;
+  final ValueChanged<SavedMediaResult>? onFrameCaptured;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
@@ -58,6 +62,8 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
   bool _fillScreen = false;
   bool _scrubbing = false;
   bool _sheetOpen = false;
+  bool _capturing = false;
+  bool _wasCompleted = false;
   double? _dragMs;
   int _lastSeekSentMs = 0;
   double _speed = 1.0;
@@ -140,6 +146,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     try {
       await c.initialize();
       if (!mounted || _controller != c) return;
+      c.addListener(_onPlayerUpdate);
       await c.setLooping(_loop);
       await c.setVolume(_muted ? 0 : 1);
       await c.setPlaybackSpeed(_speed);
@@ -155,12 +162,32 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     }
   }
 
+  void _onPlayerUpdate() {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized || !mounted) return;
+    final dur = c.value.duration;
+    final completed =
+        c.value.isCompleted ||
+        (dur.inMilliseconds > 0 &&
+            c.value.position.inMilliseconds >= dur.inMilliseconds - 150 &&
+            !c.value.isPlaying);
+    if (completed && !_wasCompleted) {
+      _wasCompleted = true;
+      _hideTimer?.cancel();
+      widget.onShowChrome?.call();
+    } else if (!completed && _wasCompleted) {
+      _wasCompleted = false;
+    }
+  }
+
   void _stop() {
     _hideTimer?.cancel();
     _hintTimer?.cancel();
     final c = _controller;
     _controller = null;
+    c?.removeListener(_onPlayerUpdate);
     c?.dispose();
+    _wasCompleted = false;
     _setLandscape(false, notify: false);
   }
 
@@ -171,6 +198,7 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     _hintTimer?.cancel();
     final c = _controller;
     _controller = null;
+    c?.removeListener(_onPlayerUpdate);
     c?.dispose();
     if (_landscape) {
       SystemChrome.setPreferredOrientations(DeviceOrientation.values);
@@ -196,15 +224,50 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-  void _togglePlay() {
+  Future<void> _togglePlay() async {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
     if (c.value.isPlaying) {
-      c.pause();
+      await c.pause();
       _hideTimer?.cancel();
     } else {
-      if (c.value.position >= c.value.duration) c.seekTo(Duration.zero);
-      c.play();
+      final totalMs = c.value.duration.inMilliseconds;
+      final atEnd =
+          c.value.isCompleted ||
+          (totalMs > 0 && c.value.position.inMilliseconds >= totalMs - 300);
+      if (atEnd) {
+        _wasCompleted = false;
+        await c.seekTo(Duration.zero);
+        if (!mounted || _controller != c) return;
+      }
+      await c.play();
+      _scheduleHide();
+    }
+  }
+
+  Future<void> _captureFrame() async {
+    final c = _controller;
+    if (_capturing || c == null || !c.value.isInitialized) return;
+    setState(() => _capturing = true);
+    try {
+      final posMs = c.value.position.inMilliseconds;
+      final saved = await widget.backend.captureVideoFrame(
+        widget.item.id,
+        posMs,
+      );
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      widget.onFrameCaptured?.call(saved);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text('Gagal menangkap frame video: $e')),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _capturing = false);
       _scheduleHide();
     }
   }
@@ -439,7 +502,11 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                           .clamp(0, safeTotal)
                           .toDouble()
                       : 0.0;
-                  final ended = v.position >= v.duration && total > 0;
+                  final ended =
+                      v.isCompleted ||
+                      (total > 0 &&
+                          v.position.inMilliseconds >= total - 300 &&
+                          !v.isPlaying);
                   final speedLabel = _speed == _speed.roundToDouble()
                       ? '${_speed.toInt()}x'
                       : '${_speed}x';
@@ -696,6 +763,28 @@ class _VideoPageState extends State<VideoPage> with WidgetsBindingObserver {
                                               ],
                                             ),
                                           ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Tangkap frame penuh',
+                                          color: Colors.white,
+                                          iconSize: 20,
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: _capturing
+                                              ? null
+                                              : _captureFrame,
+                                          icon: _capturing
+                                              ? const SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: Colors.white,
+                                                      ),
+                                                )
+                                              : const Icon(
+                                                  Icons.screenshot_rounded,
+                                                ),
                                         ),
                                         IconButton(
                                           tooltip: _muted ? 'Suarakan' : 'Bisukan',

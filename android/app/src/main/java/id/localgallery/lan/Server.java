@@ -19,6 +19,7 @@ class Server implements Runnable {
   ContentResolver cr;
   String host, pin;
   boolean edit;
+  Set<String> hidden = Collections.emptySet();
   ServerSocket ss;
   Set<Socket> clients = ConcurrentHashMap.newKeySet();
   ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -31,11 +32,12 @@ class Server implements Runnable {
         }
       };
 
-  Server(Context c, InetAddress ip, boolean w, String p) throws Exception {
+  Server(Context c, InetAddress ip, boolean w, String p, Set<String> locked) throws Exception {
     ctx = c;
     cr = c.getContentResolver();
     edit = w;
     pin = p;
+    hidden = locked == null ? Collections.emptySet() : new HashSet<>(locked);
     ss = new ServerSocket(0, 16, ip);
     host = ip.getHostAddress() + ":" + ss.getLocalPort();
   }
@@ -82,6 +84,7 @@ class Server implements Runnable {
     Map<String, Media> current = new HashMap<>();
     JSONArray arr = new JSONArray();
     for (Media a : Media.read(ctx)) {
+      if (hidden.contains(a.id)) continue;
       current.put(a.id, a);
       albums.add(a.album);
       arr.put(

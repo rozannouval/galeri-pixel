@@ -6,6 +6,8 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.PackageInfo;
 import android.graphics.*;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.*;
@@ -13,6 +15,7 @@ import android.provider.MediaStore;
 import android.util.LruCache;
 import android.util.Size;
 import androidx.annotation.NonNull;
+import androidx.core.content.FileProvider;
 import androidx.exifinterface.media.ExifInterface;
 import com.google.zxing.*;
 import com.google.zxing.common.BitMatrix;
@@ -21,7 +24,10 @@ import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
@@ -181,8 +187,6 @@ public class Main extends FlutterActivity {
             : Build.VERSION.SDK_INT >= 33
                 ? new String[] {READ_MEDIA_IMAGES, READ_MEDIA_VIDEO}
                 : new String[] {READ_EXTERNAL_STORAGE};
-
-    if (!allowed() && !getPreferences(0).getBoolean("asked", false)) ask();
   }
 
   @Override
@@ -225,6 +229,10 @@ public class Main extends FlutterActivity {
         Integer port = call.argument("port"), minutes = call.argument("minutes");
         svc.putExtra("port", port == null ? 0 : port);
         svc.putExtra("minutes", minutes == null ? 120 : minutes);
+        List<String> locked = call.argument("locked");
+        if (locked != null && !locked.isEmpty()) {
+          svc.putStringArrayListExtra("locked", new ArrayList<>(locked));
+        }
         if (start && allowed()) startForegroundService(svc);
         else stopService(svc);
         result.success(null);
@@ -271,6 +279,27 @@ public class Main extends FlutterActivity {
       case "appInfo":
         handleAppInfo(result);
         break;
+      case "canAuthenticate":
+        result.success(canAuthenticateDevice());
+        break;
+      case "authenticate":
+        handleAuthenticate(call, result);
+        break;
+      case "shareApp":
+        handleShareApp(call, result);
+        break;
+      case "canCopyImage":
+        result.success(getSystemService(ClipboardManager.class) != null);
+        break;
+      case "copyImageToClipboard":
+        handleCopyImage(call, result);
+        break;
+      case "captureVideoFrame":
+        handleCaptureVideoFrame(call, result);
+        break;
+      case "extractMotionVideo":
+        handleExtractMotionVideo(call, result);
+        break;
       default:
         result.notImplemented();
         break;
@@ -299,7 +328,8 @@ public class Main extends FlutterActivity {
                         .put(m.album)
                         .put(m.uri.toString())
                         .put(m.duration)
-                        .put(m.size));
+                        .put(m.size)
+                        .put(m.motion));
               }
             }
             files = map;
@@ -352,6 +382,7 @@ public class Main extends FlutterActivity {
   private void handleFile(MethodCall call, MethodChannel.Result result) {
     String id = call.argument("id");
     Integer maxSideArg = call.argument("maxSide");
+    boolean raw = Boolean.TRUE.equals(call.argument("raw"));
     int maxSide = maxSideArg != null ? Math.max(512, Math.min(4096, maxSideArg)) : 2048;
     Media m = id == null ? null : files.get(id);
     if (m == null) {
@@ -363,6 +394,25 @@ public class Main extends FlutterActivity {
     imagePool.execute(
         () -> {
           try {
+            if (raw) {
+              try (InputStream in = cr.openInputStream(uri)) {
+                if (in == null) throw new IllegalStateException("Berkas tidak dapat dibuka");
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[32768];
+                int n;
+                int total = 0;
+                while ((n = in.read(buf)) >= 0) {
+                  total += n;
+                  if (total > 25 * 1024 * 1024) {
+                    throw new IllegalStateException("Berkas terlalu besar");
+                  }
+                  out.write(buf, 0, n);
+                }
+                byte[] bytes = out.toByteArray();
+                h.post(() -> result.success(bytes));
+              }
+              return;
+            }
             Bitmap b =
                 ImageDecoder.decodeBitmap(
                     ImageDecoder.createSource(cr, uri),
@@ -815,6 +865,289 @@ public class Main extends FlutterActivity {
             pendingMoveUris.clear();
             pendingMoveDest = "";
             result.error("move", "Gagal memindahkan berkas.", null);
+          }
+        });
+  }
+
+  private boolean canAuthenticateDevice() {
+    KeyguardManager km = getSystemService(KeyguardManager.class);
+    if (km != null && km.isDeviceSecure()) return true;
+    if (Build.VERSION.SDK_INT >= 30) {
+      BiometricManager bm = getSystemService(BiometricManager.class);
+      if (bm != null) {
+        return bm.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            == BiometricManager.BIOMETRIC_SUCCESS;
+      }
+    }
+    return false;
+  }
+
+  @SuppressWarnings("deprecation")
+  private void handleAuthenticate(MethodCall call, MethodChannel.Result result) {
+    if (!canAuthenticateDevice()) {
+      result.error(
+          "not_enrolled",
+          "Aktifkan kunci layar atau biometrik di Pengaturan HP terlebih dahulu.",
+          null);
+      return;
+    }
+    String title = call.argument("title");
+    String subtitle = call.argument("subtitle");
+    runOnUiThread(
+        () -> {
+          try {
+            BiometricPrompt.Builder builder =
+                new BiometricPrompt.Builder(this)
+                    .setTitle(title == null || title.isEmpty() ? "Verifikasi identitas" : title);
+            if (subtitle != null && !subtitle.isEmpty()) builder.setSubtitle(subtitle);
+            if (Build.VERSION.SDK_INT >= 30) {
+              builder.setAllowedAuthenticators(
+                  BiometricManager.Authenticators.BIOMETRIC_STRONG
+                      | BiometricManager.Authenticators.BIOMETRIC_WEAK
+                      | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else {
+              builder.setDeviceCredentialAllowed(true);
+            }
+            final boolean[] replied = {false};
+            CancellationSignal cancel = new CancellationSignal();
+            builder
+                .build()
+                .authenticate(
+                    cancel,
+                    getMainExecutor(),
+                    new BiometricPrompt.AuthenticationCallback() {
+                      @Override
+                      public void onAuthenticationSucceeded(
+                          BiometricPrompt.AuthenticationResult res) {
+                        if (!replied[0]) {
+                          replied[0] = true;
+                          result.success(true);
+                        }
+                      }
+
+                      @Override
+                      public void onAuthenticationError(int errorCode, CharSequence errString) {
+                        if (!replied[0]) {
+                          replied[0] = true;
+                          result.success(false);
+                        }
+                      }
+                    });
+          } catch (Exception e) {
+            result.error("auth", "Autentikasi gagal dimulai.", null);
+          }
+        });
+  }
+
+  private void handleShareApp(MethodCall call, MethodChannel.Result result) {
+    String text = call.argument("text");
+    if (text == null || text.isEmpty()) {
+      result.error("args", "Teks kosong.", null);
+      return;
+    }
+    try {
+      Intent send =
+          new Intent(Intent.ACTION_SEND)
+              .setType("text/plain")
+              .putExtra(Intent.EXTRA_TEXT, text);
+      startActivity(Intent.createChooser(send, "Bagikan Gapix"));
+      result.success(null);
+    } catch (Exception e) {
+      result.error("share", "Tidak dapat membuka menu bagikan.", null);
+    }
+  }
+
+  private void handleCopyImage(MethodCall call, MethodChannel.Result result) {
+    String id = call.argument("id");
+    Media m = id == null ? null : files.get(id);
+    if (m == null || (m.type != null && m.type.startsWith("video/"))) {
+      result.error("missing", "Gambar tidak ditemukan.", null);
+      return;
+    }
+    ClipboardManager cm = getSystemService(ClipboardManager.class);
+    if (cm == null) {
+      result.success(false);
+      return;
+    }
+    imagePool.execute(
+        () -> {
+          try {
+            File dir = new File(getCacheDir(), "clipboard");
+            if (!dir.exists()) dir.mkdirs();
+            String safeName =
+                m.name == null ? "gapix_copy.jpg" : m.name.replaceAll("[^a-zA-Z0-9._-]", "_");
+            File target = new File(dir, safeName);
+            try (InputStream in = getContentResolver().openInputStream(m.uri);
+                OutputStream out = new FileOutputStream(target)) {
+              if (in == null) throw new IllegalStateException("Gagal membaca gambar.");
+              byte[] buf = new byte[32768];
+              int n;
+              while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+            }
+            Uri shareUri =
+                FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", target);
+            h.post(
+                () -> {
+                  try {
+                    cm.setPrimaryClip(ClipData.newUri(getContentResolver(), m.name, shareUri));
+                    result.success(true);
+                  } catch (Exception ex) {
+                    result.error("clip", "Gagal menyalin gambar ke clipboard.", null);
+                  }
+                });
+          } catch (Exception e) {
+            h.post(() -> result.error("clip", e.getMessage(), null));
+          }
+        });
+  }
+
+  private void handleCaptureVideoFrame(MethodCall call, MethodChannel.Result result) {
+    String id = call.argument("id");
+    Number posNum = call.argument("positionMs");
+    long posMs = posNum == null ? 0L : Math.max(0L, posNum.longValue());
+    Media m = id == null ? null : files.get(id);
+    if (m == null) {
+      result.error("missing", "Video tidak ditemukan.", null);
+      return;
+    }
+    imagePool.execute(
+        () -> {
+          MediaMetadataRetriever r = new MediaMetadataRetriever();
+          Uri outUri = null;
+          Bitmap frame = null;
+          try {
+            r.setDataSource(this, m.uri);
+            frame = r.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST);
+            if (frame == null) {
+              frame = r.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            }
+            if (frame == null) throw new IllegalStateException("Gagal mengambil frame video.");
+            String name = "Gapix_Frame_" + System.currentTimeMillis() + ".jpg";
+            String album = "Pictures/Gapix/";
+            ContentResolver cr = getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, album);
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            outUri =
+                Objects.requireNonNull(cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v));
+            try (OutputStream os = Objects.requireNonNull(cr.openOutputStream(outUri, "w"))) {
+              if (!frame.compress(Bitmap.CompressFormat.JPEG, 96, os)) {
+                throw new IllegalStateException("Gagal mengodekan frame JPEG.");
+              }
+              os.flush();
+            }
+            v.clear();
+            v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            if (cr.update(outUri, v, null, null) != 1) {
+              throw new IllegalStateException("Gagal menyimpan frame.");
+            }
+            Uri saved = outUri;
+            outUri = null;
+            String json =
+                new JSONObject()
+                    .put("uri", saved.toString())
+                    .put("name", name)
+                    .put("album", album)
+                    .toString();
+            h.post(() -> result.success(json));
+          } catch (Exception e) {
+            if (outUri != null) {
+              try {
+                getContentResolver().delete(outUri, null, null);
+              } catch (Exception ignored) {
+              }
+            }
+            h.post(() -> result.error("capture", e.getMessage(), null));
+          } finally {
+            if (frame != null) frame.recycle();
+            try {
+              r.release();
+            } catch (Exception ignored) {
+            }
+          }
+        });
+  }
+
+  private static boolean isMp4Brand(byte[] data, int offset) {
+    if (offset + 4 > data.length) return false;
+    String b = new String(data, offset, 4, java.nio.charset.StandardCharsets.US_ASCII);
+    return b.equals("mp41")
+        || b.equals("mp42")
+        || b.equals("isom")
+        || b.equals("M4V ")
+        || b.equals("avc1")
+        || b.equals("MSNV")
+        || b.equals("qt  ");
+  }
+
+  private void handleExtractMotionVideo(MethodCall call, MethodChannel.Result result) {
+    String id = call.argument("id");
+    Media m = id == null ? null : files.get(id);
+    if (m == null || (m.type != null && !m.type.equals("image/jpeg") && !m.type.equals("image/jpg"))) {
+      result.success(null);
+      return;
+    }
+    imagePool.execute(
+        () -> {
+          try {
+            File dir = new File(getCacheDir(), "motion");
+            if (!dir.exists()) dir.mkdirs();
+            File cached = new File(dir, m.id + ".mp4");
+            if (cached.exists() && cached.length() > 1024) {
+              h.post(() -> result.success(cached.getAbsolutePath()));
+              return;
+            }
+            if (m.size > 24 * 1024 * 1024L || m.size < 4096L) {
+              h.post(() -> result.success(null));
+              return;
+            }
+            byte[] all;
+            try (InputStream in = getContentResolver().openInputStream(m.uri)) {
+              if (in == null) {
+                h.post(() -> result.success(null));
+                return;
+              }
+              ByteArrayOutputStream bos = new ByteArrayOutputStream();
+              byte[] buf = new byte[32768];
+              int n;
+              while ((n = in.read(buf)) >= 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 24 * 1024 * 1024) {
+                  h.post(() -> result.success(null));
+                  return;
+                }
+              }
+              all = bos.toByteArray();
+            }
+            int found = -1;
+            for (int i = 1024; i < all.length - 16; i++) {
+              if (all[i] == 0
+                  && all[i + 1] == 0
+                  && all[i + 2] == 0
+                  && (all[i + 3] >= 16 && all[i + 3] <= 64)
+                  && all[i + 4] == 'f'
+                  && all[i + 5] == 't'
+                  && all[i + 6] == 'y'
+                  && all[i + 7] == 'p'
+                  && isMp4Brand(all, i + 8)) {
+                found = i;
+                break;
+              }
+            }
+            if (found < 0 || all.length - found < 2048) {
+              h.post(() -> result.success(null));
+              return;
+            }
+            try (OutputStream out = new FileOutputStream(cached)) {
+              out.write(all, found, all.length - found);
+            }
+            h.post(() -> result.success(cached.getAbsolutePath()));
+          } catch (Exception e) {
+            h.post(() -> result.success(null));
           }
         });
   }

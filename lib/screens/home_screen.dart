@@ -372,6 +372,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     var favCount = 0;
 
     for (final item in _all) {
+      if (s.isLocked(item.id)) continue;
       if (tab == _GalleryTab.video && !item.isVideo) continue;
       if (tab == _GalleryTab.foto && item.isVideo) continue;
       if (q.isNotEmpty &&
@@ -620,6 +621,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _picked.clear());
   }
 
+  Future<void> _lockPicked() async {
+    final ids = _picked.toList();
+    if (ids.isEmpty) return;
+    try {
+      final can = await widget.backend.canAuthenticate();
+      if (!can) {
+        _showMessage(
+          'Aktifkan kunci layar atau biometrik di Pengaturan HP untuk menggunakan Brankas.',
+        );
+        return;
+      }
+      final ok = await widget.backend.authenticate(
+        title: 'Kunci media sensitif',
+        subtitle: '${ids.length} item akan disembunyikan di Brankas',
+      );
+      if (!ok || !mounted) return;
+      s.setLocked(ids, true);
+      setState(() => _picked.clear());
+      _showMessage('${ids.length} item dipindahkan ke Brankas terkunci.');
+    } on PlatformException catch (e) {
+      _showMessage(e.message ?? 'Tidak dapat mengunci media.');
+    }
+  }
+
   void _openItem(List<MediaItem> visible, int index) {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
@@ -691,6 +716,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     minutes: s.sessionMinutes,
                     mdns: s.mdns,
                     networkMode: s.networkMode.name,
+                    lockedIds: s.lockedIds.toList(),
                   );
                   _startTimer = Timer(const Duration(milliseconds: 6500), () {
                     if (mounted && _starting) {
@@ -897,6 +923,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         },
                                         onLongPressItem: (id) =>
                                             _toggleIds([id]),
+                                        onSelectionChanged: (next) {
+                                          setState(() {
+                                            _picked
+                                              ..clear()
+                                              ..addAll(next);
+                                            if (_picked.isNotEmpty) {
+                                              _chromeVisible = true;
+                                            }
+                                          });
+                                        },
                                         onToggleIds: _toggleIds,
                                         onOpenAlbum: (path) => _navigate(
                                           _GalleryTab.album,
@@ -1011,6 +1047,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildSelectionBar(ColorScheme scheme) {
     final allFav = _picked.isNotEmpty && _picked.every(s.isFavorite);
+    final trash = _sdkInt >= 30;
     return Material(
       elevation: 8,
       shadowColor: Colors.black.withValues(alpha: 0.35),
@@ -1028,14 +1065,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           children: [
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: scheme.tertiary,
-                foregroundColor: scheme.onTertiary,
+                backgroundColor: scheme.errorContainer,
+                foregroundColor: scheme.onErrorContainer,
               ),
-              onPressed: () => _performAction('send', _picked.toList()),
-              icon: const Icon(Icons.share_outlined),
-              label: const Text('Bagikan'),
+              onPressed: _deletePicked,
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: Text(trash ? 'Sampah' : 'Hapus'),
             ),
             const SizedBox(width: 6),
+            IconButton.filledTonal(
+              tooltip: 'Bagikan',
+              onPressed: () => _performAction('send', _picked.toList()),
+              icon: const Icon(Icons.share_outlined),
+            ),
+            const SizedBox(width: 2),
             IconButton.filledTonal(
               tooltip: 'Pindahkan ke folder',
               onPressed: _movePicked,
@@ -1051,9 +1094,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(width: 2),
             IconButton.filledTonal(
-              tooltip: _sdkInt >= 30 ? 'Sampah' : 'Hapus',
-              onPressed: _deletePicked,
-              icon: const Icon(Icons.delete_outline_rounded),
+              tooltip: 'Kunci di Brankas',
+              onPressed: _lockPicked,
+              icon: const Icon(Icons.lock_outline_rounded),
             ),
           ],
         ),
@@ -1089,9 +1132,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         .where((m) => _picked.contains(m.id) && !m.isVideo)
                         .length ==
                     _picked.length)
-              IconButton(
-                tooltip: 'Kolase',
-                icon: const Icon(Icons.dashboard_customize_outlined),
+              FilledButton.tonalIcon(
                 onPressed: () async {
                   final photos = visible
                       .where((m) => _picked.contains(m.id))
@@ -1111,24 +1152,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     }
                   }
                 },
+                icon: const Icon(Icons.dashboard_customize_outlined),
+                label: const Text('Kolase'),
               ),
-            FilledButton.tonalIcon(
-              onPressed: () {
-                if (allSelected) {
-                  _clearSelection();
-                } else {
-                  setState(() {
-                    _picked
-                      ..clear()
-                      ..addAll(visible.map((e) => e.id));
-                  });
-                }
-              },
-              icon: Icon(
-                allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
-              ),
-              label: Text(allSelected ? 'Batalkan' : 'Pilih semua'),
-            ),
           ],
         ),
       );

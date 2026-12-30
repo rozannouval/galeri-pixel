@@ -4,12 +4,12 @@ import '../constants/app_release.dart';
 import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../state/app_settings.dart';
-import '../widgets/gapix_logo.dart';
 import '../widgets/github_star_banner.dart';
 import '../widgets/glass.dart';
+import '../widgets/onboarding_art.dart';
 
-/// 4-step first-launch onboarding experience shown ONLY before `settings.onboardingDone` is true.
-/// Once finished, transitions cleanly into the app's animated splash-to-navbar reveal.
+/// 4-step expressive onboarding shown only on first launch (`!settings.onboardingDone`).
+/// Slide 2 triggers the media permission dialog automatically and requires permission before advancing.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -32,9 +32,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   int _page = 0;
   AppPermissions _perms = const AppPermissions();
   bool _requestingPerm = false;
+  bool _autoAskedSlide2 = false;
   bool _starred = false;
 
   static const int _pageCount = 4;
+
+  bool get _blockedByPermission => _page == 1 && !_perms.allowed;
 
   @override
   void initState() {
@@ -74,6 +77,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
+  void _onPageChanged(int i) {
+    setState(() => _page = i);
+    if (i == 1 && !_perms.allowed && !_autoAskedSlide2) {
+      _autoAskedSlide2 = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page == 1 && !_perms.allowed) {
+          _askMediaPermission();
+        }
+      });
+    }
+  }
+
   Future<void> _openGitHub() async {
     try {
       await widget.backend.openUrl(kRepoUrl);
@@ -83,6 +98,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Future<void> _finish() async {
+    if (!_perms.allowed) {
+      _pageController.animateToPage(
+        1,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOutCubic,
+      );
+      return;
+    }
     if (widget.settings.lastSeenVersion.isEmpty) {
       widget.settings.markVersionSeen(kAppVersion);
     }
@@ -91,10 +114,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   void _next() {
+    if (_blockedByPermission) {
+      _askMediaPermission();
+      return;
+    }
     if (_page < _pageCount - 1) {
       _pageController.animateToPage(
         _page + 1,
-        duration: const Duration(milliseconds: 360),
+        duration: const Duration(milliseconds: 380),
         curve: Curves.easeInOutCubicEmphasized,
       );
     } else {
@@ -122,66 +149,66 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         child: SafeArea(
           child: Column(
             children: [
-              // Top bar with subtle skip action
+              // Expressive segmented step bar
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: Row(
                   children: [
-                    Text(
-                      '${_page + 1} / $_pageCount',
-                      style: textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _pageCount; i++)
+                            Expanded(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 280),
+                                height: 5,
+                                margin: const EdgeInsets.only(right: 6),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(99),
+                                  color: i <= _page
+                                      ? scheme.primary
+                                      : scheme.outlineVariant.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    const Spacer(),
-                    if (_page < _pageCount - 1)
+                    if (_perms.allowed && _page < _pageCount - 1)
                       TextButton(
                         onPressed: _finish,
                         child: const Text('Lewati'),
-                      )
-                    else
-                      const SizedBox(height: 40),
+                      ),
                   ],
                 ),
               ),
               Expanded(
                 child: PageView(
                   controller: _pageController,
-                  onPageChanged: (i) => setState(() => _page = i),
+                  physics: _blockedByPermission
+                      ? const NeverScrollableScrollPhysics()
+                      : const PageScrollPhysics(),
+                  onPageChanged: _onPageChanged,
                   children: [
-                    _SlideShell(
-                      visual: Container(
-                        width: 148,
-                        height: 148,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              scheme.primaryContainer.withValues(alpha: 0.9),
-                              scheme.primaryContainer.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                        child: const Center(child: GapixLogo(size: 112)),
-                      ),
+                    const _ExpressiveSlide(
+                      art: WelcomeEmblemStage(),
+                      eyebrow: 'GALERI PIXEL LOKAL',
                       title: 'Selamat Datang di Gapix',
                       body:
-                          'Galeri foto dan video bergaya Material 3 Expressive yang cepat, modern, '
-                          'dan sepenuhnya privat di perangkat Anda.',
+                          'Ruang foto dan video bergaya Material 3 Expressive yang cepat, '
+                          'indah, dan sepenuhnya privat di perangkat Anda.',
                     ),
-                    _SlideShell(
-                      visual: _FeatureBadge(
-                        icon: Icons.photo_library_rounded,
-                        secondaryIcon: Icons.auto_fix_high_rounded,
-                        scheme: scheme,
-                      ),
+                    _ExpressiveSlide(
+                      art: GalleryMorphStage(granted: _perms.allowed),
+                      eyebrow: 'IZIN WAJIB',
                       title: 'Kelola Foto & Video dengan Mudah',
                       body:
-                          'Jelajahi linimasa, folder, kolase, serta editor foto dan video mandiri. '
-                          'Izinkan akses media agar koleksi Anda dapat tampil di Gapix.',
+                          'Rapikan linimasa, folder, kolase, serta editor foto dan video. '
+                          'Izinkan akses foto dan video untuk melanjutkan.',
                       extra: Padding(
-                        padding: const EdgeInsets.only(top: 18),
+                        padding: const EdgeInsets.only(top: 16),
                         child: GlassPanel(
                           radius: 22,
                           child: Padding(
@@ -197,7 +224,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                           : Icons.lock_open_rounded,
                                       color: _perms.allowed
                                           ? scheme.primary
-                                          : scheme.onSurfaceVariant,
+                                          : scheme.error,
                                       size: 20,
                                     ),
                                     const SizedBox(width: 8),
@@ -207,7 +234,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                             ? 'Akses penuh foto & video aktif'
                                             : _perms.allowed
                                             ? 'Akses media terbatas aktif'
-                                            : 'Akses foto & video diperlukan',
+                                            : 'Akses foto & video wajib diizinkan',
                                         textAlign: TextAlign.center,
                                         style: textTheme.bodyMedium?.copyWith(
                                           fontWeight: FontWeight.w600,
@@ -217,7 +244,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 FilledButton.tonalIcon(
                                   onPressed: _requestingPerm
                                       ? null
@@ -241,51 +268,23 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         ),
                       ),
                     ),
-                    _SlideShell(
-                      visual: _FeatureBadge(
-                        icon: Icons.wifi_tethering_rounded,
-                        secondaryIcon: Icons.laptop_rounded,
-                        scheme: scheme,
-                      ),
-                      title: 'Berbagi Cepat lewat Share Live',
+                    const _ExpressiveSlide(
+                      art: ShareLiveWaveStage(),
+                      eyebrow: 'SHARE LIVE',
+                      title: 'Berbagi Cepat tanpa Kabel',
                       body:
-                          'Buka, unduh, atau rapikan galeri dari laptop melalui Wi-Fi yang sama '
+                          'Buka, unduh, atau rapikan galeri dari laptop lewat Wi-Fi pribadi '
                           'atau Hotspot HP tanpa internet — cukup pindai QR dan masukkan PIN 4 digit.',
-                      extra: Padding(
-                        padding: const EdgeInsets.only(top: 18),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: const [
-                            Chip(
-                              avatar: Icon(Icons.wifi_off_rounded, size: 16),
-                              label: Text('Tanpa kuota'),
-                            ),
-                            Chip(
-                              avatar: Icon(Icons.pin_outlined, size: 16),
-                              label: Text('PIN 4 digit'),
-                            ),
-                            Chip(
-                              avatar: Icon(Icons.qr_code_2_rounded, size: 16),
-                              label: Text('QR instan'),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
-                    _SlideShell(
-                      visual: _FeatureBadge(
-                        icon: Icons.celebration_rounded,
-                        secondaryIcon: Icons.star_rounded,
-                        scheme: scheme,
-                      ),
+                    _ExpressiveSlide(
+                      art: const CelebrationStage(),
+                      eyebrow: 'SIAP DIGUNAKAN',
                       title: 'Selamat Menikmati Gapix!',
                       body:
-                          'Semua sudah siap. Karya independen oleh $kAuthorName — '
-                          'selamat menjelajahi dan mengabadikan momen terbaik Anda.',
+                          'Karya independen oleh $kAuthorName. '
+                          'Semua fitur utama siap dipakai sekarang.',
                       extra: Padding(
-                        padding: const EdgeInsets.only(top: 18),
+                        padding: const EdgeInsets.only(top: 16),
                         child: GlassPanel(
                           radius: 22,
                           child: Padding(
@@ -299,15 +298,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Anda dapat memberikan star di GitHub untuk mendukung pengembangan Gapix.',
-                                  textAlign: TextAlign.center,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 OutlinedButton(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(0, 44),
@@ -352,66 +343,43 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ],
                 ),
               ),
-              // Indicators + navigation buttons
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
-                child: Column(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < _pageCount; i++)
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeInOutCubic,
-                            margin: const EdgeInsets.symmetric(horizontal: 4),
-                            width: _page == i ? 28 : 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: _page == i
-                                  ? scheme.primary
-                                  : scheme.outlineVariant,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (_page > 0)
-                          TextButton(
-                            onPressed: _back,
-                            child: const Text('Kembali'),
-                          )
-                        else
-                          const SizedBox(width: 1),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                              ),
-                            ),
-                            onPressed: _next,
-                            icon: Icon(
-                              _page == _pageCount - 1
-                                  ? Icons.arrow_forward_rounded
-                                  : Icons.navigate_next_rounded,
-                            ),
-                            label: Text(
-                              _page == _pageCount - 1
-                                  ? 'Mulai Jelajahi'
-                                  : 'Lanjut',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                    if (_page > 0)
+                      TextButton(
+                        onPressed: _back,
+                        child: const Text('Kembali'),
+                      )
+                    else
+                      const SizedBox(width: 1),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 50),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                         ),
-                      ],
+                        onPressed: _next,
+                        icon: Icon(
+                          _blockedByPermission
+                              ? Icons.photo_library_outlined
+                              : _page == _pageCount - 1
+                              ? Icons.arrow_forward_rounded
+                              : Icons.navigate_next_rounded,
+                        ),
+                        label: Text(
+                          _blockedByPermission
+                              ? 'Izinkan Akses Media'
+                              : _page == _pageCount - 1
+                              ? 'Mulai Jelajahi'
+                              : 'Lanjut',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -424,15 +392,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 }
 
-class _SlideShell extends StatelessWidget {
-  const _SlideShell({
-    required this.visual,
+class _ExpressiveSlide extends StatelessWidget {
+  const _ExpressiveSlide({
+    required this.art,
+    required this.eyebrow,
     required this.title,
     required this.body,
     this.extra,
   });
 
-  final Widget visual;
+  final Widget art;
+  final String eyebrow;
   final String title;
   final String body;
   final Widget? extra;
@@ -443,23 +413,43 @@ class _SlideShell extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              visual,
-              const SizedBox(height: 28),
+              art,
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  eyebrow,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: scheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: scheme.onSurface,
+                  letterSpacing: -0.4,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
                 body,
                 textAlign: TextAlign.center,
@@ -472,58 +462,6 @@ class _SlideShell extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _FeatureBadge extends StatelessWidget {
-  const _FeatureBadge({
-    required this.icon,
-    required this.secondaryIcon,
-    required this.scheme,
-  });
-
-  final IconData icon;
-  final IconData secondaryIcon;
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 148,
-      height: 148,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 124,
-            height: 124,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(36),
-            ),
-            child: Icon(icon, size: 58, color: scheme.onPrimaryContainer),
-          ),
-          Positioned(
-            right: 6,
-            bottom: 8,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: scheme.tertiaryContainer,
-                shape: BoxShape.circle,
-                border: Border.all(color: scheme.surface, width: 3),
-              ),
-              child: Icon(
-                secondaryIcon,
-                size: 24,
-                color: scheme.onTertiaryContainer,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

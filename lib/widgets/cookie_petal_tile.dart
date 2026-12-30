@@ -197,6 +197,49 @@ class _CookiePetalTileState extends State<CookiePetalTile>
                           ],
                         ),
                       ),
+                    )
+                  else if (widget.item.isMotion ||
+                      widget.item.isGif ||
+                      widget.item.isRaw)
+                    Positioned(
+                      right: 5,
+                      top: 5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.item.isMotion) ...[
+                              const Icon(
+                                Icons.motion_photos_on_rounded,
+                                size: 11,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 2),
+                            ],
+                            Text(
+                              widget.item.isMotion
+                                  ? 'LIVE'
+                                  : widget.item.isGif
+                                  ? 'GIF'
+                                  : 'RAW',
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   if (widget.selectionActive || p > 0.01)
                     Positioned(

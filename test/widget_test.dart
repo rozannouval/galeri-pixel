@@ -41,11 +41,19 @@ class FakeGalleryBackend implements GalleryBackend {
   String? lastNetworkMode;
   Map<String, dynamic>? lastSavedPayload;
 
+  bool allowCopyImage = true;
+  bool allowAuth = true;
+  bool authResult = true;
+  bool permAllowed = true;
+  bool permFull = true;
+  String? sharedAppText;
+  List<String>? lastLockedIds;
+
   @override
   Future<GallerySnapshot> read() async => GallerySnapshot(
     items: List.of(items),
-    allowed: true,
-    full: true,
+    allowed: permAllowed,
+    full: permFull,
     sdkInt: 35,
   );
 
@@ -53,7 +61,11 @@ class FakeGalleryBackend implements GalleryBackend {
   Future<Uint8List> thumb(String id, {int side = 400}) async => _tinyPng;
 
   @override
-  Future<Uint8List> file(String id, {int maxSide = 2048}) async => _tinyPng;
+  Future<Uint8List> file(
+    String id, {
+    int maxSide = 2048,
+    bool raw = false,
+  }) async => _tinyPng;
 
   @override
   Future<MediaDetails> details(String id) async => const MediaDetails(
@@ -73,11 +85,15 @@ class FakeGalleryBackend implements GalleryBackend {
   );
 
   @override
-  Future<void> requestPermission({String kind = 'media'}) async {}
+  Future<void> requestPermission({String kind = 'media'}) async {
+    actions.add('perm:$kind');
+    permAllowed = true;
+    permFull = true;
+  }
 
   @override
   Future<AppPermissions> permissionStatus() async =>
-      const AppPermissions(allowed: true, full: true);
+      AppPermissions(allowed: permAllowed, full: permFull);
 
   @override
   Future<void> setServer({
@@ -88,6 +104,7 @@ class FakeGalleryBackend implements GalleryBackend {
     int minutes = 120,
     bool mdns = true,
     String networkMode = 'otomatis',
+    List<String> lockedIds = const [],
   }) async {
     lastStart = start;
     lastEdit = edit;
@@ -95,6 +112,7 @@ class FakeGalleryBackend implements GalleryBackend {
     lastPort = port;
     lastMinutes = minutes;
     lastNetworkMode = networkMode;
+    lastLockedIds = List.of(lockedIds);
     currentSession = start
         ? ShareSession(
             url: networkMode == 'hotspot'
@@ -148,13 +166,52 @@ class FakeGalleryBackend implements GalleryBackend {
 
   @override
   Future<AppInfo> appInfo() async => const AppInfo(
-    version: '3.4.0',
-    build: 7,
+    version: '3.8.0',
+    build: 11,
     package: 'id.localgallery.lan',
     sdk: 35,
     android: '15',
     device: 'Pixel Test',
   );
+
+  @override
+  Future<bool> canAuthenticate() async => allowAuth;
+
+  @override
+  Future<bool> authenticate({
+    required String title,
+    String subtitle = '',
+  }) async {
+    actions.add('auth:$title');
+    return authResult;
+  }
+
+  @override
+  Future<void> shareApp(String text) async {
+    sharedAppText = text;
+  }
+
+  @override
+  Future<bool> canCopyImage() async => allowCopyImage;
+
+  @override
+  Future<bool> copyImageToClipboard(String id) async {
+    actions.add('copy_clip:$id');
+    return true;
+  }
+
+  @override
+  Future<SavedMediaResult> captureVideoFrame(String id, int positionMs) async {
+    actions.add('capture:$id@$positionMs');
+    return const SavedMediaResult(
+      uri: 'content://media/1000',
+      name: 'Gapix_Frame_123.jpg',
+      album: 'Pictures/Gapix/',
+    );
+  }
+
+  @override
+  Future<String?> extractMotionVideo(String id) async => null;
 }
 
 List<MediaItem> _sampleItems() {
@@ -288,30 +345,46 @@ void main() {
     });
   });
 
-  testWidgets('First-time onboarding completes 4 slides into HomeScreen', (
+  testWidgets('First-time onboarding enforces Slide 2 media permission then finishes', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final (backend, settings) = await _boot(
-      tester,
-      onboardingDone: false,
-      lastSeenVersion: '',
+    SharedPreferences.setMockInitialValues({
+      'onboardingDone': false,
+      'lastSeenVersion': '',
+    });
+    final settings = await AppSettings.load();
+    final backend = FakeGalleryBackend(_sampleItems())
+      ..permAllowed = false
+      ..permFull = false;
+    await tester.pumpWidget(
+      GapixApp(backend: backend, settings: settings, checkUpdates: false),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
     expect(find.text('Selamat Datang di Gapix'), findsOneWidget);
+    // Slide 1 -> Slide 2 triggers permission automatically and requires grant before advancing.
     await tester.tap(find.text('Lanjut'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Kelola Foto & Video dengan Mudah'), findsOneWidget);
+    expect(backend.actions, contains('perm:media'));
+    // Let the async permissionStatus refresh settle and unlock "Lanjut".
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Lanjut'));
-    await tester.pumpAndSettle();
-    expect(find.text('Berbagi Cepat lewat Share Live'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Berbagi Cepat tanpa Kabel'), findsOneWidget);
     await tester.tap(find.text('Lanjut'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Selamat Menikmati Gapix!'), findsOneWidget);
     await tester.tap(find.text('Beri Star di GitHub'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(backend.openedUrls, contains(kRepoUrl));
     await tester.tap(find.text('Mulai Jelajahi'));
     await tester.pumpAndSettle();
@@ -365,11 +438,13 @@ void main() {
       settings.setNavLabels(false);
       await tester.pumpAndSettle();
 
-      // Select & Move folder.
+      // Select & Move folder (global "Pilih semua" removed, Sampah/Hapus highlighted).
       final firstTile = find.byType(CookiePetalTile).first;
       await tester.longPress(firstTile);
       await tester.pumpAndSettle();
       expect(find.text('1 dipilih'), findsOneWidget);
+      expect(find.text('Pilih semua'), findsNothing);
+      expect(find.text('Sampah'), findsOneWidget);
       expect(tester.widget<CookiePetalTile>(firstTile).marked, isTrue);
 
       await tester.tap(find.byTooltip('Pindahkan ke folder'));
@@ -379,13 +454,11 @@ void main() {
       expect(backend.lastMove?.$1, equals(['i1']));
       expect(backend.lastMove?.$2, 'Pictures/Travel/');
 
-      // Select all -> cancel.
-      await tester.longPress(find.byType(CookiePetalTile).first);
+      // Per-date header selection still works to select items in a date section.
+      await tester.tap(find.byIcon(Icons.check_circle_outline_rounded).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pilih semua'));
-      await tester.pumpAndSettle();
-      expect(find.text('3 dipilih'), findsOneWidget);
-      await tester.tap(find.text('Batalkan'));
+      expect(find.text('2 dipilih'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup pilihan'));
       await tester.pumpAndSettle();
 
       // Foto tab filters images only (2 items).
@@ -407,12 +480,10 @@ void main() {
       expect(find.byType(CookiePetalTile), findsNWidgets(2));
 
       expect(find.text('Foto'), findsOneWidget);
-      await tester.longPress(find.byType(CookiePetalTile).first);
+      await tester.tap(find.byIcon(Icons.check_circle_outline_rounded).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pilih semua'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Kolase'), findsOneWidget);
-      await tester.tap(find.text('Batalkan'));
+      expect(find.text('Kolase'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup pilihan'));
       await tester.pumpAndSettle();
       // Swipe left to Video tab (1 item).
       await tester.fling(find.byType(PageView), const Offset(-350, 0), 1200);
@@ -493,6 +564,14 @@ void main() {
 
       await tester.tap(find.byTooltip('Putar 90°'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Buramkan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Buramkan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Seluruh foto'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Mask'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mask'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tambah'));
@@ -540,6 +619,8 @@ void main() {
       expect(backend.lastSavedPayload, isNotNull);
       expect(backend.lastSavedPayload!['lettering'], isA<Uint8List>());
       expect(backend.lastSavedPayload!['rotateTurns'], 1);
+      expect(backend.lastSavedPayload!['blurMode'], 'full');
+      expect(backend.lastSavedPayload!['blurStrength'], greaterThan(0));
       final masks = backend.lastSavedPayload!['masks'] as List;
       expect(masks.length, 2);
       expect(masks.first['matrix'], hasLength(20));
@@ -555,6 +636,8 @@ void main() {
       await tester.tap(find.byTooltip('Opsi lainnya'));
       await tester.pumpAndSettle();
       expect(find.text('Pindahkan ke folder…'), findsOneWidget);
+      expect(find.text('Salin ke clipboard'), findsOneWidget);
+      expect(find.text('Kunci di Brankas'), findsOneWidget);
       await tester.tap(find.text('Detail').last);
       await tester.pumpAndSettle();
       expect(find.text('4000 × 3000 piksel'), findsOneWidget);
@@ -562,34 +645,49 @@ void main() {
   );
 
   testWidgets(
-    'Settings: copyright, GitHub Star CTA, Share Live & network mode',
+    'Settings hub: Share Live, Keamanan, Legal, Bagikan Aplikasi & GitHub Star',
     (tester) async {
       final (backend, settings) = await _boot(tester);
 
       await tester.tap(find.byTooltip('Pengaturan'));
       await tester.pumpAndSettle();
       expect(find.text('Pengaturan'), findsOneWidget);
+      expect(find.text('Keamanan & Brankas'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Mode jaringan'), 300);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Mode jaringan'));
+      // Navigate into Share Live sub-page.
+      await tester.tap(find.text('Share Live'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mode jaringan'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hotspot HP saja'));
       await tester.pumpAndSettle();
       expect(settings.networkMode, ShareNetworkMode.hotspot);
-
-      await tester.scrollUntilVisible(
-        find.text('Suka menggunakan Gapix?'),
-        300,
-      );
+      await tester.pageBack();
       await tester.pumpAndSettle();
+
+      // Navigate into Tentang & Bantuan sub-page.
+      await tester.scrollUntilVisible(find.text('Tentang & Bantuan'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tentang & Bantuan'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Bagikan aplikasi'));
+      await tester.pump();
+      expect(backend.sharedAppText, contains(kRepoUrl));
+
       await tester.ensureVisible(find.text('Suka menggunakan Gapix?'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Suka menggunakan Gapix?'));
       await tester.pump();
       expect(backend.openedUrls, contains(kRepoUrl));
+
+      await tester.scrollUntilVisible(find.text('Kebijakan Privasi'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kebijakan Privasi'));
+      await tester.pumpAndSettle();
+      expect(find.text('1. Prinsip Lokal & Tanpa Cloud'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(find.text(kCopyrightLine), 200);
       expect(find.text(kCopyrightLine), findsOneWidget);

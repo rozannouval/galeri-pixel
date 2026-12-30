@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,8 +8,11 @@ import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../utils/color_matrix.dart';
 import 'editor_text_layer.dart';
+import 'glass.dart';
 
-enum _EditorTab { pangkas, sesuaikan, filter, mask, markup, text }
+enum _EditorTab { pangkas, sesuaikan, filter, buramkan, mask, markup, text }
+
+enum _BlurMode { full, radial, brush }
 
 class _Mask {
   Offset center = const Offset(.5, .5);
@@ -124,9 +128,6 @@ class PhotoEditorScreen extends StatefulWidget {
 }
 
 class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
-  static const Color _bg = Color(0xFF000000);
-  static const Color _tileIdle = Color(0xFF261B38);
-  static const Color _tileActive = Color(0xFF4D3477);
   static const List<Color> _swatches = [
     Color(0xFFFFFFFF),
     Color(0xFFFFA4CA),
@@ -179,6 +180,17 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   Color _brushColor = _swatches[1];
   double _brushSize = 0.014;
 
+  // Blur state.
+  _BlurMode _blurMode = _BlurMode.radial;
+  double _blurStrength = 0.0;
+  Offset _blurCenter = const Offset(0.5, 0.5);
+  double _blurRadius = 0.30;
+  final double _blurBrushSize = 0.065;
+  final List<_MarkupStroke> _blurStrokes = [];
+  _MarkupStroke? _activeBlurStroke;
+  int _blurRev = 0;
+  int? _activeBlurPointer;
+
   // Drag tracking for crop handles.
   String? _activeHandle;
 
@@ -196,6 +208,10 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     if (_preset != FilterPreset.asli) return true;
     if (_adj.values.any((v) => v.abs() > 0.005)) return true;
     if (_captions.isNotEmpty || _masks.isNotEmpty || _strokes.isNotEmpty) {
+      return true;
+    }
+    if (_blurStrength > 0.02 &&
+        (_blurMode != _BlurMode.brush || _blurStrokes.isNotEmpty)) {
       return true;
     }
     return false;
@@ -260,6 +276,13 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       _activeStroke = null;
       _activePointer = null;
       _strokeRev++;
+      _blurStrength = 0.0;
+      _blurCenter = const Offset(0.5, 0.5);
+      _blurRadius = 0.30;
+      _blurStrokes.clear();
+      _activeBlurStroke = null;
+      _activeBlurPointer = null;
+      _blurRev++;
       _straightenOpen = false;
     });
   }
@@ -391,6 +414,16 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         'flipH': _flipH,
         'vignette': _adj[_AdjustKey.vignette]!,
         'strokes': [for (final st in _strokes) st.toPayload()],
+        if (_blurStrength > 0.02 &&
+            (_blurMode != _BlurMode.brush || _blurStrokes.isNotEmpty)) ...{
+          'blurMode': _blurMode.name,
+          'blurStrength': _blurStrength,
+          'blurX': _blurCenter.dx,
+          'blurY': _blurCenter.dy,
+          'blurRadius': _blurRadius,
+          if (_blurMode == _BlurMode.brush)
+            'blurStrokes': [for (final st in _blurStrokes) st.toPayload()],
+        },
       });
       if (!mounted) return;
       Navigator.of(context).pop(saved);
@@ -513,19 +546,27 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         final nav = Navigator.of(context);
         if (await _confirmDiscard()) nav.pop();
       },
-      child: Theme(
-        data: Theme.of(
-          context,
-        ).copyWith(brightness: Brightness.dark, scaffoldBackgroundColor: _bg),
-        child: Scaffold(
-          backgroundColor: _bg,
-          body: SafeArea(
+      child: Scaffold(
+        body: GlassBackdrop(
+          child: SafeArea(
             child: Column(
               children: [
                 _buildTopBar(scheme),
                 _buildQuickTransformRow(scheme),
                 Expanded(
-                  child: LayoutBuilder(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: LayoutBuilder(
                     builder: (context, constraints) {
                       final box = Size(
                         constraints.maxWidth,
@@ -631,6 +672,111 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                                   child: ColorFiltered(
                                     colorFilter: ColorFilter.matrix(m.matrix),
                                     child: imageLayer,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_blurStrength > 0.02 &&
+                              (_blurMode != _BlurMode.brush ||
+                                  _blurStrokes.isNotEmpty))
+                            Positioned.fromRect(
+                              rect: imgRect,
+                              child: IgnorePointer(
+                                child: ClipRect(
+                                  child: _blurMode == _BlurMode.full
+                                      ? ImageFiltered(
+                                          imageFilter: ui.ImageFilter.blur(
+                                            sigmaX: _blurStrength * 14,
+                                            sigmaY: _blurStrength * 14,
+                                          ),
+                                          child: imageLayer,
+                                        )
+                                      : _blurMode == _BlurMode.radial
+                                      ? ShaderMask(
+                                          blendMode: BlendMode.dstIn,
+                                          shaderCallback: (bounds) =>
+                                              RadialGradient(
+                                                center: Alignment(
+                                                  2 *
+                                                          (_crop.left +
+                                                              _blurCenter.dx *
+                                                                  _crop.width) -
+                                                      1,
+                                                  2 *
+                                                          (_crop.top +
+                                                              _blurCenter.dy *
+                                                                  _crop
+                                                                      .height) -
+                                                      1,
+                                                ),
+                                                radius:
+                                                    _blurRadius *
+                                                    1.45 *
+                                                    cropPx.shortestSide /
+                                                    imgRect.shortestSide,
+                                                colors: const [
+                                                  Colors.transparent,
+                                                  Colors.transparent,
+                                                  Colors.white,
+                                                ],
+                                                stops: const [0.0, 0.58, 1.0],
+                                              ).createShader(bounds),
+                                          child: ImageFiltered(
+                                            imageFilter: ui.ImageFilter.blur(
+                                              sigmaX: _blurStrength * 14,
+                                              sigmaY: _blurStrength * 14,
+                                            ),
+                                            child: imageLayer,
+                                          ),
+                                        )
+                                      : ImageFiltered(
+                                          imageFilter: ui.ImageFilter.blur(
+                                            sigmaX: _blurStrength * 14,
+                                            sigmaY: _blurStrength * 14,
+                                          ),
+                                          child: const SizedBox.expand(),
+                                        ),
+                                ),
+                              ),
+                            ),
+                          if (_tab == _EditorTab.buramkan &&
+                              _blurMode == _BlurMode.radial)
+                            Positioned.fromRect(
+                              rect: Rect.fromCircle(
+                                center: Offset(
+                                  cropPx.left + _blurCenter.dx * cropPx.width,
+                                  cropPx.top + _blurCenter.dy * cropPx.height,
+                                ),
+                                radius: _blurRadius * cropPx.shortestSide,
+                              ),
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white70,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.center_focus_weak_rounded,
+                                      color: Colors.white70,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_blurMode == _BlurMode.brush &&
+                              _blurStrokes.isNotEmpty)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _MarkupPainter(
+                                    strokes: _blurStrokes,
+                                    cropRect: cropPx,
+                                    revision: _blurRev,
                                   ),
                                 ),
                               ),
@@ -780,6 +926,75 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                           child: canvasStack,
                         );
                       }
+                      if (_tab == _EditorTab.buramkan) {
+                        if (_blurMode == _BlurMode.radial) {
+                          void placeBlur(Offset pos) => setState(() {
+                            _blurCenter = toNorm(pos);
+                            if (_blurStrength < 0.05) _blurStrength = 0.45;
+                          });
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapDown: (d) => placeBlur(d.localPosition),
+                            onPanUpdate: (d) => placeBlur(d.localPosition),
+                            child: canvasStack,
+                          );
+                        }
+                        if (_blurMode == _BlurMode.brush) {
+                          return Listener(
+                            behavior: HitTestBehavior.opaque,
+                            onPointerDown: (e) {
+                              if (_activeBlurPointer != null) return;
+                              if (!cropPx.contains(e.localPosition)) return;
+                              final stroke = _MarkupStroke(
+                                color: Colors.white.withValues(alpha: 0.42).toARGB32(),
+                                widthRatio: _blurBrushSize,
+                                alpha: 0.42,
+                                points: [toNorm(e.localPosition)],
+                              );
+                              setState(() {
+                                if (_blurStrength < 0.05) _blurStrength = 0.55;
+                                _activeBlurPointer = e.pointer;
+                                _activeBlurStroke = stroke;
+                                _blurStrokes.add(stroke);
+                                _blurRev++;
+                              });
+                            },
+                            onPointerMove: (e) {
+                              if (e.pointer != _activeBlurPointer ||
+                                  _activeBlurStroke == null) {
+                                return;
+                              }
+                              final norm = toNorm(e.localPosition);
+                              final pts = _activeBlurStroke!.points;
+                              if (pts.isNotEmpty &&
+                                  (norm - pts.last).distanceSquared < 0.00001) {
+                                return;
+                              }
+                              setState(() {
+                                pts.add(norm);
+                                _blurRev++;
+                              });
+                            },
+                            onPointerUp: (e) {
+                              if (e.pointer != _activeBlurPointer) return;
+                              setState(() {
+                                _activeBlurPointer = null;
+                                _activeBlurStroke = null;
+                                _blurRev++;
+                              });
+                            },
+                            onPointerCancel: (e) {
+                              if (e.pointer != _activeBlurPointer) return;
+                              setState(() {
+                                _activeBlurPointer = null;
+                                _activeBlurStroke = null;
+                                _blurRev++;
+                              });
+                            },
+                            child: canvasStack,
+                          );
+                        }
+                      }
                       if (_tab == _EditorTab.mask) {
                         void place(Offset position) {
                           if (_masks.isNotEmpty) {
@@ -881,11 +1096,29 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                         child: canvasStack,
                       );
                     },
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                _buildSliderArea(scheme),
-                _buildToolStrip(scheme),
-                _buildCategoryBar(scheme),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  child: GlassPanel(
+                    radius: 26,
+                    fallback: scheme.surfaceContainerLow,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 2),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildSliderArea(scheme),
+                          _buildToolStrip(scheme),
+                          _buildCategoryBar(scheme),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -901,20 +1134,27 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         children: [
           IconButton(
             tooltip: 'Tutup',
-            color: Colors.white,
+            color: scheme.onSurface,
             onPressed: () async {
               final nav = Navigator.of(context);
               if (await _confirmDiscard()) nav.pop();
             },
             icon: const Icon(Icons.close_rounded, size: 26),
           ),
-          const Spacer(),
+          Expanded(
+            child: Text(
+              'Edit Foto',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
           if (_isDirty)
             FilledButton(
               onPressed: _saving ? null : _saveCopy,
               style: FilledButton.styleFrom(
-                backgroundColor: scheme.primaryContainer,
-                foregroundColor: scheme.onPrimaryContainer,
                 minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 18),
               ),
@@ -924,14 +1164,14 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                       height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onPrimary,
                       ),
                     )
                   : const Text('Simpan salinan'),
             ),
           PopupMenuButton<String>(
             tooltip: 'Opsi lainnya',
-            iconColor: Colors.white,
+            iconColor: scheme.onSurface,
             onSelected: (v) async {
               if (v == 'reset') {
                 _resetAll();
@@ -990,28 +1230,36 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: _aspect != _AspectChoice.bebas ? _tileActive : _tileIdle,
+                color: _aspect != _AspectChoice.bebas
+                    ? scheme.secondaryContainer
+                    : scheme.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.crop_rounded, color: Colors.white, size: 20),
+                  Icon(
+                    Icons.crop_rounded,
+                    color: _aspect != _AspectChoice.bebas
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurface,
+                    size: 20,
+                  ),
                   if (_aspect != _AspectChoice.bebas) ...[
                     const SizedBox(width: 6),
                     Text(
                       _aspect.label,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: scheme.onSecondaryContainer,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                   const SizedBox(width: 2),
-                  const Icon(
+                  Icon(
                     Icons.expand_more_rounded,
-                    color: Colors.white70,
+                    color: scheme.onSurfaceVariant,
                     size: 18,
                   ),
                 ],
@@ -1043,6 +1291,18 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   Widget _buildSliderArea(ColorScheme scheme) {
     if (_tab == _EditorTab.text) {
       return const SizedBox.shrink();
+    }
+    if (_tab == _EditorTab.buramkan) {
+      return _buildSlider(
+        label: 'Buram',
+        valueText: '${(_blurStrength * 100).round()}%',
+        min: 0,
+        max: 1,
+        value: _blurStrength,
+        accent: scheme.primary,
+        onChanged: (v) => setState(() => _blurStrength = v),
+        onReset: () => setState(() => _blurStrength = 0),
+      );
     }
     if (_tab == _EditorTab.pangkas && _straightenOpen) {
       return _buildSlider(
@@ -1116,6 +1376,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     required ValueChanged<double> onChanged,
     VoidCallback? onReset,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 4, 10, 0),
       child: Row(
@@ -1124,8 +1385,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             width: 50,
             child: Text(
               valueText,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: scheme.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
@@ -1136,7 +1397,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               data: SliderTheme.of(context).copyWith(
                 activeTrackColor: accent,
                 thumbColor: accent,
-                inactiveTrackColor: Colors.white24,
+                inactiveTrackColor: scheme.surfaceContainerHighest,
                 trackHeight: 4,
               ),
               child: Slider(
@@ -1150,7 +1411,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
           if (onReset != null)
             IconButton(
               tooltip: 'Reset $label',
-              color: Colors.white70,
+              color: scheme.onSurfaceVariant,
               iconSize: 20,
               onPressed: onReset,
               icon: const Icon(Icons.replay_rounded),
@@ -1195,6 +1456,87 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               active: active,
               dot: modified,
               onTap: () => setState(() => _adjustKey = k),
+            ),
+          );
+        }
+      case _EditorTab.buramkan:
+        children.add(
+          _ToolTile(
+            label: 'Seluruh foto',
+            icon: Icons.blur_on_rounded,
+            active: _blurMode == _BlurMode.full,
+            onTap: () => setState(() {
+              _blurMode = _BlurMode.full;
+              if (_blurStrength < 0.05) _blurStrength = 0.45;
+            }),
+          ),
+        );
+        children.add(
+          _ToolTile(
+            label: 'Fokus radial',
+            icon: Icons.blur_circular_rounded,
+            active: _blurMode == _BlurMode.radial,
+            onTap: () => setState(() {
+              _blurMode = _BlurMode.radial;
+              if (_blurStrength < 0.05) _blurStrength = 0.45;
+            }),
+          ),
+        );
+        children.add(
+          _ToolTile(
+            label: 'Kuas buram',
+            icon: Icons.brush_rounded,
+            active: _blurMode == _BlurMode.brush,
+            onTap: () => setState(() => _blurMode = _BlurMode.brush),
+          ),
+        );
+        if (_blurMode == _BlurMode.radial) {
+          children.add(
+            _ToolTile(
+              label: 'Fokus kecil',
+              icon: Icons.remove_circle_outline_rounded,
+              active: false,
+              onTap: () => setState(
+                () => _blurRadius = (_blurRadius - 0.06).clamp(0.10, 0.70),
+              ),
+            ),
+          );
+          children.add(
+            _ToolTile(
+              label: 'Fokus besar',
+              icon: Icons.add_circle_outline_rounded,
+              active: false,
+              onTap: () => setState(
+                () => _blurRadius = (_blurRadius + 0.06).clamp(0.10, 0.70),
+              ),
+            ),
+          );
+        }
+        if (_blurMode == _BlurMode.brush) {
+          children.add(
+            _ToolTile(
+              label: 'Urung',
+              icon: Icons.undo_rounded,
+              active: false,
+              onTap: _blurStrokes.isEmpty
+                  ? () {}
+                  : () => setState(() {
+                      _blurStrokes.removeLast();
+                      _blurRev++;
+                    }),
+            ),
+          );
+          children.add(
+            _ToolTile(
+              label: 'Hapus',
+              icon: Icons.delete_sweep_outlined,
+              active: false,
+              onTap: _blurStrokes.isEmpty
+                  ? () {}
+                  : () => setState(() {
+                      _blurStrokes.clear();
+                      _blurRev++;
+                    }),
             ),
           );
         }
@@ -1344,20 +1686,19 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            border: selected
-                ? Border.all(color: Colors.white70, width: 1.2)
-                : null,
-            color: selected ? const Color(0xFF1A1226) : Colors.transparent,
+            color: selected ? scheme.secondaryContainer : Colors.transparent,
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? Colors.white : Colors.white70,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              fontSize: 14,
+              color: selected
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontSize: 13.5,
             ),
           ),
         ),
@@ -1365,7 +1706,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -1373,6 +1714,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             tabPill(_EditorTab.pangkas, 'Pangkas'),
             tabPill(_EditorTab.sesuaikan, 'Sesuaikan'),
             tabPill(_EditorTab.filter, 'Filter'),
+            tabPill(_EditorTab.buramkan, 'Buramkan'),
             tabPill(_EditorTab.mask, 'Mask'),
             tabPill(_EditorTab.markup, 'Markup'),
             tabPill(_EditorTab.text, 'Teks'),
@@ -1398,6 +1740,7 @@ class _TonalIconPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -1407,10 +1750,16 @@ class _TonalIconPill extends StatelessWidget {
           width: 44,
           height: 40,
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF4D3477) : const Color(0xFF261B38),
+            color: active
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Icon(icon, color: Colors.white, size: 21),
+          child: Icon(
+            icon,
+            color: active ? scheme.onSecondaryContainer : scheme.onSurface,
+            size: 21,
+          ),
         ),
       ),
     );
@@ -1434,6 +1783,7 @@ class _ToolTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: GestureDetector(
@@ -1448,9 +1798,9 @@ class _ToolTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: active ? Colors.white : Colors.white70,
+                  color: active ? scheme.onSurface : scheme.onSurfaceVariant,
                   fontSize: 12,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
               const SizedBox(height: 6),
@@ -1459,17 +1809,23 @@ class _ToolTile extends StatelessWidget {
                 height: 46,
                 decoration: BoxDecoration(
                   color: active
-                      ? const Color(0xFF4D3477)
-                      : const Color(0xFF261B38),
+                      ? scheme.secondaryContainer
+                      : scheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(14),
                   border: active
-                      ? Border.all(color: Colors.white54, width: 1)
+                      ? Border.all(color: scheme.primary, width: 1.2)
                       : null,
                 ),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Icon(icon, color: Colors.white, size: 22),
+                    Icon(
+                      icon,
+                      color: active
+                          ? scheme.onSecondaryContainer
+                          : scheme.onSurface,
+                      size: 22,
+                    ),
                     if (dot)
                       Positioned(
                         top: 6,
@@ -1477,9 +1833,9 @@ class _ToolTile extends StatelessWidget {
                         child: Container(
                           width: 6,
                           height: 6,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFFFFA4CA),
+                            color: scheme.tertiary,
                           ),
                         ),
                       ),
