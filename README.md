@@ -2,19 +2,18 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal atau Hotspot HP.** Lihat foto, putar video, edit gambar, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.6.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 3.7.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi atau Hotspot HP yang tepercaya. Share Live memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
 ## Yang baru
 
-- **Video** — Pangkas durasi, buang satu bagian tengah, lalu atur kecerahan, kontras, saturasi, suhu, atau pilih filter. Ketuk rentang waktu untuk memasukkan detik secara presisi.
-- **Audio** — Pilih musik lokal dan tentukan awal serta akhirnya. Atur suara video dan musik secara terpisah dari 0–1000%. Nilai 100% mempertahankan level masukan sebelum pembatas puncak. Musik dimulai pada awal hasil potongan.
-- **Teks foto** — Pilih Edit → Teks → Tambah teks. Sesuaikan jenis huruf, ukuran, warna dan geser teks di atas foto.
-- **Kolase** — Tekan lama salah satu foto, pilih 2–9 foto lalu ketuk ikon Kolase. Pilih Grid, Sorotan, Kolom atau Baris. Atur rasio, latar, jarak, dan lengkung sudut. Geser tiap foto untuk membingkai atau ketuk dua foto untuk menukar posisi.
-- **Tampilan** — Bilah navigasi yang lebih ringkas tetap membulat saat berpindah tab. Liquid Glass kini mencakup Pengaturan dan Share Live. Dashboard web menyediakan pilihan Expressive, Liquid Glass dan Hutan yang tersimpan di browser.
-- **Galeri** — Judul Foto, Video dan Folder lebih jelas. Logo dalam aplikasi memakai latar transparan. Ajakan memberi bintang di GitHub menghilang setelah diketuk atau ditutup.
+- **Editor video baru (M3 Expressive)** — Antarmuka gelap ala Google Photos dengan kontrol pemutar overlay (`▶`, waktu, bisukan, scrubber tipis), **Pangkas & Transformasi** (handle L, cermin, penggaris luruskan `-45°..+45°`, putar 90°), **Sesuaikan** (kecerahan, kontras, saturasi, suhu, tint, sorotan, bayangan, vignette), **Filter**, **Teks sosial**, **Potong/Buang tengah**, dan **Audio/Musik**. Seluruh perubahan diekspor langsung oleh shader OpenGL ES (`FrameSurface.java`).
+- **Teks sosial & cubit 2 jari** — Tersedia 8 gaya font (`Klasik`, `Elegan`, `Kasual`, `Tebal`, `Vintage`, `Modern`, `Padat`, `Pita`), rata **kiri / tengah / kanan / justify**, cubit dua jari untuk mengubah ukuran, batas ukuran jauh lebih besar, kotak seleksi dengan ikon hapus di sudut kiri atas.
+- **Panduan awal & transisi splash mulus** — Pengguna baru melewati 4 slide pengenalan (selamat datang, akses media langsung di slide, Share Live, dan ajakan star GitHub opsional). Setelah selesai dan pada pembukaan berikutnya, logo Gapix beranimasi halus dari tengah layar langsung ke posisi logo di navbar.
+- **Banner GitHub Star di beranda** — Ajakan memberi star yang jelas dan menyatu dengan latar tab utama lengkap dengan ikon GitHub dan ikon bintang, ikut tergulir ke atas saat halaman digulir.
+- **Perbaikan Dashboard Web Share Live** — Perbaikan CSP agar logo Gapix muncul di web, tombol **Keluar** (hapus cookie `HttpOnly` lewat `POST /logout`) kembali ke halaman PIN, dropdown custom bergaya M3/Glass, perbaikan warna mode gelap tema **Liquid Glass** & **Hutan**, indikator aktif sidebar yang bergeser mulus, dan animasi masuk yang elegan.
 
 ## Catatan ekspor
 
@@ -51,7 +50,7 @@ Video disimpan sebagai salinan MP4 (H.264, sisi panjang maksimal 1920 piksel, au
 Bandingkan SHA-256 berkas yang diunduh dengan nilai yang tercantum di GitHub Releases.
 
 ```powershell
-Get-FileHash .\Gapix-3.6.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-3.7.0.apk -Algorithm SHA256
 ```
 
 ## Status pengujian

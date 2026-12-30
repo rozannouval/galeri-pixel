@@ -96,27 +96,72 @@ final class VideoEditor {
       src.selectTrack(video);
       src.seekTo(start,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
       MediaFormat fmt=src.getTrackFormat(video);
-      int w=fmt.getInteger(MediaFormat.KEY_WIDTH),h=fmt.getInteger(MediaFormat.KEY_HEIGHT);
-      int rotation=fmt.getInteger(MediaFormat.KEY_ROTATION,0);
-      fmt.setInteger(MediaFormat.KEY_ROTATION,0);
-      mux.setOrientationHint(rotation);
-      int audioId=-1;
-      if(audio!=null) {
+      int srcW = fmt.getInteger(MediaFormat.KEY_WIDTH);
+      int srcH = fmt.getInteger(MediaFormat.KEY_HEIGHT);
+      int rotation = fmt.getInteger(MediaFormat.KEY_ROTATION, 0);
+      int userTurns = args.get("rotateTurns") instanceof Number ? ((Number) args.get("rotateTurns")).intValue() : 0;
+      int totalTurns = (((rotation / 90) + userTurns) % 4 + 4) % 4;
+      boolean flipH = Boolean.TRUE.equals(args.get("flipH"));
+      float cropL = args.get("cropLeft") instanceof Number ? ((Number) args.get("cropLeft")).floatValue() : 0f;
+      float cropT = args.get("cropTop") instanceof Number ? ((Number) args.get("cropTop")).floatValue() : 0f;
+      float cropR = args.get("cropRight") instanceof Number ? ((Number) args.get("cropRight")).floatValue() : 1f;
+      float cropB = args.get("cropBottom") instanceof Number ? ((Number) args.get("cropBottom")).floatValue() : 1f;
+      cropL = Math.max(0f, Math.min(0.9f, cropL));
+      cropT = Math.max(0f, Math.min(0.9f, cropT));
+      cropR = Math.max(cropL + 0.08f, Math.min(1f, cropR));
+      cropB = Math.max(cropT + 0.08f, Math.min(1f, cropB));
+      float straighten = args.get("straighten") instanceof Number ? ((Number) args.get("straighten")).floatValue() : 0f;
+      float vignette = args.get("vignette") instanceof Number ? ((Number) args.get("vignette")).floatValue() : 0f;
+      byte[] lettering = args.get("lettering") instanceof byte[] ? (byte[]) args.get("lettering") : null;
+
+      fmt.setInteger(MediaFormat.KEY_ROTATION, 0);
+      // FrameSurface bakes rotation, flip, straighten, crop, and lettering upright into pixels.
+      mux.setOrientationHint(0);
+
+      int dispW = (totalTurns % 2 == 1) ? srcH : srcW;
+      int dispH = (totalTurns % 2 == 1) ? srcW : srcH;
+      double rad = Math.toRadians(Math.abs(straighten));
+      double cosA = Math.cos(rad);
+      double sinA = Math.sin(rad);
+      float sScale = (float) Math.max(
+          (dispW * cosA + dispH * sinA) / Math.max(1.0, dispW),
+          (dispW * sinA + dispH * cosA) / Math.max(1.0, dispH));
+      float rotAspect = (float) dispW / Math.max(1f, (float) dispH);
+
+      int audioId = -1;
+      if (audio != null) {
         music.setDataSource(audio.getAbsolutePath());
         music.selectTrack(0);
-        audioId=mux.addTrack(music.getTrackFormat(0));
+        audioId = mux.addTrack(music.getTrackFormat(0));
       }
-      double scale=Math.min(1.0,1920.0/Math.max(w,h));
-      w=Math.max(2,(int)(w*scale/2)*2);
-      h=Math.max(2,(int)(h*scale/2)*2);
-      MediaFormat out=MediaFormat.createVideoFormat("video/avc",w,h);
-      out.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-      out.setInteger(MediaFormat.KEY_BIT_RATE,Math.max(1500000,w*h*6));
-      out.setInteger(MediaFormat.KEY_FRAME_RATE,Math.min(60,Math.max(1,fmt.getInteger(MediaFormat.KEY_FRAME_RATE,30))));
-      out.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
-      encoder=MediaCodec.createEncoderByType("video/avc");
-      encoder.configure(out,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
-      gl.init(encoder.createInputSurface(),w,h,(List<?>)args.get("matrix"));
+      double cw = dispW * (cropR - cropL);
+      double ch = dispH * (cropB - cropT);
+      double scale = Math.min(1.0, 1920.0 / Math.max(cw, ch));
+      int w = Math.max(16, (int) (cw * scale / 2) * 2);
+      int h = Math.max(16, (int) (ch * scale / 2) * 2);
+      MediaFormat out = MediaFormat.createVideoFormat("video/avc", w, h);
+      out.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+      out.setInteger(MediaFormat.KEY_BIT_RATE, Math.max(1500000, Math.min(20000000, w * h * 6)));
+      out.setInteger(MediaFormat.KEY_FRAME_RATE, Math.min(60, Math.max(1, fmt.getInteger(MediaFormat.KEY_FRAME_RATE, 30))));
+      out.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+      encoder = MediaCodec.createEncoderByType("video/avc");
+      encoder.configure(out, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+      gl.init(
+          encoder.createInputSurface(),
+          w,
+          h,
+          (List<?>) args.get("matrix"),
+          cropL,
+          cropT,
+          cropR,
+          cropB,
+          totalTurns,
+          flipH,
+          straighten,
+          sScale,
+          rotAspect,
+          vignette,
+          lettering);
       encoder.start();
       decoder=MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
       decoder.configure(fmt,gl.input,null,0);

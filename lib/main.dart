@@ -2,8 +2,8 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/home_screen.dart';
 import 'widgets/glass.dart';
+import 'widgets/splash_overlay.dart';
 import 'services/gallery_channel.dart';
 import 'state/app_settings.dart';
 import 'theme/gapix_theme.dart';
@@ -65,7 +65,7 @@ class GapixApp extends StatelessWidget {
                 brightness: Brightness.dark,
                 dynamicScheme: palette(Brightness.dark, darkDynamic),
               ),
-              home: HomeScreen(
+              home: GapixEntryGate(
                 backend: backend,
                 settings: settings,
                 checkUpdates: checkUpdates,

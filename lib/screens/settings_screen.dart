@@ -667,6 +667,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                       title: const Text('Catatan rilis (Yang baru)'),
                       onTap: () => showWhatsNewSheet(context),
                     ),
+                    ListTile(
+                      leading: const Icon(Icons.explore_outlined),
+                      title: const Text('Tampilkan panduan awal'),
+                      subtitle: const Text('Ulangi pengenalan & izin media'),
+                      onTap: () async {
+                        await s.setOnboardingDone(false);
+                        if (context.mounted) {
+                          Navigator.of(context).popUntil((r) => r.isFirst);
+                        }
+                      },
+                    ),
                     const ListTile(
                       leading: Icon(Icons.copyright_rounded),
                       title: Text(kAuthorName),

@@ -82,6 +82,7 @@ class AppSettings extends ChangeNotifier {
     updateEtag = _prefs.getString('updateEtag') ?? '';
     dismissedUpdateTag = _prefs.getString('dismissedUpdateTag') ?? '';
     lastSeenVersion = _prefs.getString('lastSeenVersion') ?? '';
+    onboardingDone = _prefs.getBool('onboardingDone') ?? false;
     favorites = (_prefs.getStringList('favorites') ?? const []).toSet();
   }
 
@@ -141,6 +142,7 @@ class AppSettings extends ChangeNotifier {
   late String updateEtag;
   late String dismissedUpdateTag;
   late String lastSeenVersion;
+  late bool onboardingDone;
   late Set<String> favorites;
 
   T _enum<T extends Enum>(List<T> values, String key, T fallback) {
@@ -270,6 +272,12 @@ class AppSettings extends ChangeNotifier {
     _prefs.setString('lastSeenVersion', version);
   }
 
+  Future<void> setOnboardingDone(bool v) async {
+    onboardingDone = v;
+    await _prefs.setBool('onboardingDone', v);
+    _changed();
+  }
+
   bool isFavorite(String id) => favorites.contains(id);
 
   void setFavorites(Iterable<String> ids, bool value) {
@@ -292,8 +300,10 @@ class AppSettings extends ChangeNotifier {
     final keepFavs = favorites.toList();
     final keepSeen = lastSeenVersion;
     final keepStar = starSeen;
+    final keepOnboarding = onboardingDone;
     await _prefs.clear();
     if (keepStar) await _prefs.setBool('starSeen', true);
+    if (keepOnboarding) await _prefs.setBool('onboardingDone', true);
     await _prefs.setStringList('favorites', keepFavs);
     if (keepSeen.isNotEmpty) {
       await _prefs.setString('lastSeenVersion', keepSeen);

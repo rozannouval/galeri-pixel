@@ -57,6 +57,8 @@ class GalleryList extends StatelessWidget {
     required this.onToggleIds,
     required this.onOpenAlbum,
     required this.onRefresh,
+    this.topBanner,
+    this.topBannerExtent = 0,
   });
 
   final ScrollController controller;
@@ -76,6 +78,8 @@ class GalleryList extends StatelessWidget {
   final void Function(List<String> ids) onToggleIds;
   final void Function(String path) onOpenAlbum;
   final Future<void> Function() onRefresh;
+  final Widget? topBanner;
+  final double topBannerExtent;
 
   static const double headerExtent = 52;
   static const double albumLabelExtent = 34;
@@ -100,9 +104,12 @@ class GalleryList extends StatelessWidget {
           return RefreshIndicator(
             onRefresh: onRefresh,
             child: ListView(
+              controller: controller,
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 96),
               children: [
-                const SizedBox(height: 120),
+                ?topBanner,
+                const SizedBox(height: 96),
                 Icon(
                   Icons.photo_library_outlined,
                   size: 52,
@@ -124,6 +131,7 @@ class GalleryList extends StatelessWidget {
           );
         }
 
+        final hasBanner = topBanner != null && topBannerExtent > 0;
         double extentOf(GalleryRow r) => switch (r.kind) {
               GalleryRowKind.header => headerExtent,
               GalleryRowKind.media => side + gap,
@@ -131,7 +139,7 @@ class GalleryList extends StatelessWidget {
             };
         final extents = List<double>.generate(rows.length, (i) => extentOf(rows[i]));
         final offsets = List<double>.filled(rows.length, 0);
-        var acc = 0.0;
+        var acc = hasBanner ? topBannerExtent : 0.0;
         for (var i = 0; i < rows.length; i++) {
           offsets[i] = acc;
           acc += extents[i];
@@ -236,10 +244,14 @@ class GalleryList extends StatelessWidget {
               child: ListView.builder(
                 controller: controller,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(top: 4, bottom: 96),
-                itemCount: rows.length,
-                itemExtentBuilder: (index, _) => extents[index],
-                itemBuilder: buildRow,
+                padding: EdgeInsets.only(top: hasBanner ? 0 : 4, bottom: 96),
+                itemCount: rows.length + (hasBanner ? 1 : 0),
+                itemExtentBuilder: (index, _) => hasBanner && index == 0
+                    ? topBannerExtent
+                    : extents[index - (hasBanner ? 1 : 0)],
+                itemBuilder: (context, index) => hasBanner && index == 0
+                    ? topBanner!
+                    : buildRow(context, index - (hasBanner ? 1 : 0)),
               ),
             ),
             if (!isAlbumOverview)

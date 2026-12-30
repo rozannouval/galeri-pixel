@@ -16,6 +16,7 @@ import '../state/app_settings.dart';
 import '../widgets/floating_nav_bar.dart';
 import '../widgets/gallery_list.dart';
 import '../widgets/gapix_logo.dart';
+import '../widgets/github_star_banner.dart';
 import '../widgets/media_viewer_screen.dart';
 import '../widgets/move_folder_sheet.dart';
 import '../widgets/share_bottom_sheet.dart';
@@ -57,11 +58,15 @@ class HomeScreen extends StatefulWidget {
     required this.backend,
     required this.settings,
     this.checkUpdates = true,
+    this.logoKey,
+    this.hideNavbarLogo = false,
   });
 
   final GalleryBackend backend;
   final AppSettings settings;
   final bool checkUpdates;
+  final GlobalKey? logoKey;
+  final bool hideNavbarLogo;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -819,61 +824,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     activeFiltered.items,
                                     allSelected,
                                   ),
-                                  if (!s.starSeen &&
-                                      _tab == _GalleryTab.galeri &&
-                                      _picked.isEmpty &&
-                                      !_searching &&
-                                      media.size.height > 470)
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        0,
-                                        12,
-                                        8,
-                                      ),
-                                      child: GlassPanel(
-                                        radius: 20,
-                                        child: ListTile(
-                                          dense: true,
-                                          contentPadding: const EdgeInsets.only(
-                                            left: 16,
-                                            right: 4,
-                                          ),
-                                          title: const Text(
-                                            'Seberapa suka Anda dengan Gapix?',
-                                          ),
-                                          subtitle: Text(
-                                            'Beri bintang di GitHub',
-                                            style: TextStyle(
-                                              color: scheme.primary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          trailing: IconButton(
-                                            tooltip: 'Tutup ajakan',
-                                            onPressed: s.hideStar,
-                                            icon: const Icon(
-                                              Icons.close_rounded,
-                                              size: 18,
-                                            ),
-                                          ),
-                                          onTap: () async {
-                                            try {
-                                              await widget.backend.openUrl(
-                                                kRepoUrl,
-                                              );
-                                              await s.hideStar();
-                                            } catch (_) {
-                                              if (mounted) {
-                                                _showMessage(
-                                                  'GitHub tidak dapat dibuka.',
-                                                );
-                                              }
-                                            }
-                                          },
-                                        ),
-                                      ),
-                                    ),
                                   if (_update != null &&
                                       _picked.isEmpty &&
                                       !_searching)
@@ -954,6 +904,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           animatePage: false,
                                         ),
                                         onRefresh: _loadMedia,
+                                        topBanner:
+                                            (!s.starSeen &&
+                                                tab == _GalleryTab.galeri &&
+                                                _picked.isEmpty &&
+                                                !_searching)
+                                            ? GitHubStarBanner(
+                                                onOpenGitHub: () async {
+                                                  try {
+                                                    await widget.backend
+                                                        .openUrl(kRepoUrl);
+                                                    await s.hideStar();
+                                                  } catch (_) {
+                                                    if (mounted) {
+                                                      _showMessage(
+                                                        'GitHub tidak dapat dibuka.',
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                                onDismiss: s.hideStar,
+                                              )
+                                            : null,
+                                        topBannerExtent:
+                                            GitHubStarBanner.bannerHeight,
                                       );
                                     },
                                   ),
@@ -1212,7 +1186,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.arrow_back_rounded),
             )
           else ...[
-            if (_tab == _GalleryTab.galeri) const GapixLogo(size: 42),
+            if (_tab == _GalleryTab.galeri)
+              Opacity(
+                opacity: widget.hideNavbarLogo ? 0.0 : 1.0,
+                child: GapixLogo(key: widget.logoKey, size: 42),
+              ),
             const SizedBox(width: 9),
           ],
           Expanded(

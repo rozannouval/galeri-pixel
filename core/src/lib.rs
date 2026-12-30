@@ -86,6 +86,19 @@ async fn route(State(s): State<Arc<Session>>, req: Request) -> Response {
         )
             .into_response();
     }
+    if path == "/logout" && post {
+        return (
+            [
+                (
+                    "set-cookie",
+                    "gx=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0".to_string(),
+                ),
+                ("cache-control", "no-store".to_string()),
+            ],
+            "",
+        )
+            .into_response();
+    }
     if !matches!(path, "/" | "/app.js")
         && !header(headers, "cookie")
             .split(';')

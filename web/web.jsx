@@ -21,6 +21,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ZoomIn,
   X,
   Wifi,
@@ -89,6 +90,83 @@ function Brand() {
     </div>
   );
 }
+function Dropdown({
+  icon: I,
+  value,
+  options,
+  onChange,
+  label,
+  cls = "",
+  align = "left",
+  name = "",
+}) {
+  const [openMenu, setOpenMenu] = state(false);
+  const boxRef = ref();
+  const current = options.find((o) => String(o.value) === String(value)) || options[0];
+  effect(() => {
+    if (!openMenu) return;
+    const onDown = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpenMenu(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpenMenu(false);
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [openMenu]);
+  return (
+    <div className={"dropdown " + cls + (openMenu ? " open" : "")} ref={boxRef}>
+      {name && <input type="hidden" name={name} value={value} />}
+      <button
+        type="button"
+        className="dd-trigger"
+        aria-label={label}
+        title={label}
+        aria-haspopup="listbox"
+        aria-expanded={openMenu}
+        onClick={() => setOpenMenu((v) => !v)}
+      >
+        {I && <I size={18} strokeWidth={1.85} />}
+        <span className="dd-label">{current?.label ?? ""}</span>
+        <ChevronDown size={16} strokeWidth={2} className="dd-chev" />
+      </button>
+      {openMenu && (
+        <div
+          className={"menu-pop" + (align === "right" ? " right" : "")}
+          role="listbox"
+          aria-label={label}
+        >
+          {options.map((o) => {
+            const active = String(o.value) === String(value);
+            return (
+              <button
+                type="button"
+                role="option"
+                aria-selected={active}
+                key={String(o.value)}
+                className={"menu-item" + (active ? " active" : "")}
+                onClick={() => {
+                  onChange(o.value);
+                  setOpenMenu(false);
+                }}
+              >
+                <span>{o.label}</span>
+                {active && <Check size={16} strokeWidth={2.3} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 function Thumb({ a }) {
   const [fail, set] = state(false);
   return fail ? (
@@ -129,7 +207,8 @@ function App() {
     [loading, spin] = state(true),
     [w, width] = state(1),
     [y, scroll] = state(0),
-    [height, high] = state(800);
+    [height, high] = state(800),
+    [dest, setDest] = state("Pictures/Gapix/");
   const last = ref(-1),
     timer = ref(),
     files = ref(),
@@ -169,6 +248,23 @@ function App() {
     }
     if (!r.ok) throw Error(await r.text());
     if (op === "list") return r.json();
+  }
+  async function logout() {
+    try {
+      await api("logout");
+    } catch {
+      /* Even if network closed, reset local session state cleanly. */
+    }
+    set(null);
+    select(new Set());
+    view(-1);
+    modal("");
+    open("");
+    go("Galeri");
+    query("");
+    spin(false);
+    err("");
+    show("Keluar dari sesi Share Live.");
   }
   async function refresh() {
     let n = ++generation.current;
@@ -442,6 +538,26 @@ function App() {
     ["Video", Film],
     ["Album", Album],
   ];
+  const tabIndex = Math.max(0, tabs.findIndex(([t]) => t === tab));
+  const lookOptions = [
+    { value: "expressive", label: "Expressive" },
+    { value: "glass", label: "Liquid Glass" },
+    { value: "forest", label: "Hutan" },
+  ];
+  const sortOptions = [
+    { value: 0, label: "Terbaru" },
+    { value: 1, label: "Terlama" },
+    { value: 2, label: "Terbesar" },
+    { value: 3, label: "Nama" },
+  ];
+  const destOptions = memo(
+    () =>
+      [...new Set(["Pictures/Gapix/", ...albums.map((a) => a[0])])].map((f) => ({
+        value: f,
+        label: f,
+      })),
+    [albums],
+  );
   return (
     <div
       className={"app " + look + (dark ? " dark" : "")}
@@ -531,18 +647,25 @@ function App() {
                 cls={loading ? "spin" : ""}
                 onClick={() => refresh()}
               />
-              <label className="look" title="Gaya tampilan">
-                <Palette size={20} />
-                <select aria-label="Gaya tampilan" value={look} onChange={(e)=>changeLook(e.target.value)}>
-                  <option value="expressive">Expressive</option>
-                  <option value="glass">Liquid Glass</option>
-                  <option value="forest">Hutan</option>
-                </select>
-              </label>
+              <Dropdown
+                cls="look"
+                icon={Palette}
+                label="Gaya tampilan"
+                align="right"
+                value={look}
+                options={lookOptions}
+                onChange={(v) => changeLook(v)}
+              />
               <Icon
                 icon={dark ? Sun : Moon}
                 text="Ubah tema"
                 onClick={() => theme(!dark)}
+              />
+              <Icon
+                icon={LogOut}
+                text="Keluar"
+                cls="logout-head"
+                onClick={logout}
               />
               {edit && (
                 <Icon
@@ -557,7 +680,12 @@ function App() {
             </div>
           </header>
           <aside>
-            <nav role="navigation" aria-label="Menu utama">
+            <nav
+              role="navigation"
+              aria-label="Menu utama"
+              style={{ "--tab-index": tabIndex }}
+            >
+              <span className="nav-pill" aria-hidden="true" />
               {tabs.map(([t, I]) => (
                 <Icon
                   key={t}
@@ -566,7 +694,7 @@ function App() {
                   cls={tab === t ? "active" : ""}
                   onClick={() => navigate(t)}
                 >
-                  <span>{t==="Album"?"Folder":t}</span>
+                  <span>{t === "Album" ? "Folder" : t}</span>
                 </Icon>
               ))}
             </nav>
@@ -595,10 +723,21 @@ function App() {
               ))}
             </div>
             <div className="status">
-              <div>
-                <Wifi size={18} /> Share Live
+              <div className="status-row">
+                <div>
+                  <Wifi size={18} /> Share Live
+                </div>
+                <small>{edit ? "Mode kelola" : "Hanya lihat & unduh"}</small>
               </div>
-              <small>{edit ? "Mode kelola" : "Hanya lihat dan unduh"}</small>
+              <button
+                type="button"
+                className="logout-btn"
+                onClick={logout}
+                title="Keluar dan kembali ke halaman PIN"
+              >
+                <LogOut size={16} strokeWidth={2} />
+                <span>Keluar</span>
+              </button>
             </div>
           </aside>
           <main>
@@ -623,24 +762,18 @@ function App() {
               <div className="controls">
                 {!isAlbum ? (
                   <>
-                    <label className="sorting">
-                      <ArrowUpDown size={16} />
-                      <select
-                        value={sort}
-                        onChange={(e) => {
-                          order(+e.target.value);
-                          reset();
-                        }}
-                      >
-                        {["Terbaru", "Terlama", "Terbesar", "Nama"].map(
-                          (s, i) => (
-                            <option key={i} value={i}>
-                              {s}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
+                    <Dropdown
+                      cls="sorting"
+                      icon={ArrowUpDown}
+                      label="Urutan"
+                      align="right"
+                      value={sort}
+                      options={sortOptions}
+                      onChange={(v) => {
+                        order(+v);
+                        reset();
+                      }}
+                    />
                     <label className="slider">
                       <LayoutGrid size={17} />
                       <input
@@ -847,12 +980,18 @@ function App() {
                     <Icon
                       icon={Copy}
                       text="Salin"
-                      onClick={() => modal("copy")}
+                      onClick={() => {
+                        setDest(destOptions[0]?.value || "Pictures/Gapix/");
+                        modal("copy");
+                      }}
                     />
                     <Icon
                       icon={FolderInput}
                       text="Pindah"
-                      onClick={() => modal("move")}
+                      onClick={() => {
+                        setDest(destOptions[0]?.value || "Pictures/Gapix/");
+                        modal("move");
+                      }}
                     />
                     <Icon
                       icon={Trash2}
@@ -916,16 +1055,14 @@ function App() {
                     )}
                   </>
                 ) : (
-                  <select name="dest">
-                    {[
-                      ...new Set([
-                        "Pictures/Gapix/",
-                        ...albums.map((a) => a[0]),
-                      ]),
-                    ].map((f) => (
-                      <option key={f}>{f}</option>
-                    ))}
-                  </select>
+                  <Dropdown
+                    cls="dialog-dd"
+                    name="dest"
+                    label="Album tujuan"
+                    value={dest}
+                    options={destOptions}
+                    onChange={(v) => setDest(v)}
+                  />
                 )}
                 <div>
                   <button type="button" className="text-btn" onClick={() => modal("")}>

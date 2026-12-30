@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gapix/widgets/collage_screen.dart';
+import 'package:gapix/widgets/editor_text_layer.dart';
 import 'package:gapix/widgets/video_editor_screen.dart';
 import 'package:gapix/constants/app_release.dart';
 import 'package:gapix/main.dart';
@@ -196,8 +197,12 @@ List<MediaItem> _sampleItems() {
 Future<(FakeGalleryBackend, AppSettings)> _boot(
   WidgetTester tester, {
   String lastSeenVersion = kAppVersion,
+  bool onboardingDone = true,
 }) async {
-  SharedPreferences.setMockInitialValues({'lastSeenVersion': lastSeenVersion});
+  SharedPreferences.setMockInitialValues({
+    'lastSeenVersion': lastSeenVersion,
+    'onboardingDone': onboardingDone,
+  });
   final settings = await AppSettings.load();
   final backend = FakeGalleryBackend(_sampleItems());
   await tester.pumpWidget(
@@ -266,6 +271,52 @@ void main() {
       expect(isNewerVersion('3.4.0', 'v3.4.0'), isFalse);
       expect(isNewerVersion('3.4.0', 'v3.3.9'), isFalse);
     });
+
+    test('EditorCaption alignment cycling & social font presets', () {
+      expect(kSocialFonts.map((f) => f.name), containsAll([
+        'Klasik',
+        'Elegan',
+        'Kasual',
+        'Tebal',
+        'Vintage',
+      ]));
+      expect(nextCaptionAlign(TextAlign.left), TextAlign.center);
+      expect(nextCaptionAlign(TextAlign.center), TextAlign.right);
+      expect(nextCaptionAlign(TextAlign.right), TextAlign.justify);
+      expect(nextCaptionAlign(TextAlign.justify), TextAlign.left);
+      expect(EditorCaption.maxScale, greaterThanOrEqualTo(0.45));
+    });
+  });
+
+  testWidgets('First-time onboarding completes 4 slides into HomeScreen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final (backend, settings) = await _boot(
+      tester,
+      onboardingDone: false,
+      lastSeenVersion: '',
+    );
+    expect(find.text('Selamat Datang di Gapix'), findsOneWidget);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kelola Foto & Video dengan Mudah'), findsOneWidget);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('Berbagi Cepat lewat Share Live'), findsOneWidget);
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selamat Menikmati Gapix!'), findsOneWidget);
+    await tester.tap(find.text('Beri Star di GitHub'));
+    await tester.pumpAndSettle();
+    expect(backend.openedUrls, contains(kRepoUrl));
+    await tester.tap(find.text('Mulai Jelajahi'));
+    await tester.pumpAndSettle();
+    expect(settings.onboardingDone, isTrue);
+    expect(find.byType(FloatingNavBar), findsOneWidget);
   });
 
   testWidgets('What\'s New sheet shows once after update and not on relaunch', (
@@ -298,11 +349,11 @@ void main() {
       expect(find.byType(CookiePetalTile), findsNWidgets(3));
       expect(find.text('Share Live'), findsOneWidget);
 
-      await tester.tap(find.text('Beri bintang di GitHub'));
+      await tester.tap(find.text('Beri Star di GitHub'));
       await tester.pumpAndSettle();
       expect(backend.openedUrls, contains(kRepoUrl));
       expect((await AppSettings.load()).starSeen, isTrue);
-      expect(find.text('Beri bintang di GitHub'), findsNothing);
+      expect(find.text('Beri Star di GitHub'), findsNothing);
       expect(find.text('Foto'), findsNothing);
       settings.setNavLabels(true);
       settings.setStyle(VisualStyle.glass);
@@ -471,6 +522,12 @@ void main() {
       await tester.tap(find.text('Terapkan'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Ubah teks'), findsOneWidget);
+      expect(find.text('Elegan'), findsOneWidget);
+      await tester.tap(find.text('Elegan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Rata tengah'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Rata kanan'), findsOneWidget);
       await tester.runAsync(() async {
         await tester.tap(find.text('Simpan salinan'));
         for (var i = 0; i < 100 && backend.lastSavedPayload == null; i++) {

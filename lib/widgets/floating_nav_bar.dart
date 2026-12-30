@@ -36,6 +36,7 @@ class FloatingNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final count = items.length;
 
     return Center(
@@ -66,10 +67,12 @@ class FloatingNavBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(50),
                       color: scheme.surfaceContainerHighest.withValues(
-                        alpha: glass ? .72 : .98,
+                        alpha: glass ? (dark ? .68 : .72) : .98,
                       ),
                       border: Border.all(
-                        color: glass ? Colors.white54 : scheme.outlineVariant,
+                        color: glass
+                            ? (dark ? Colors.white24 : Colors.white54)
+                            : scheme.outlineVariant,
                         width: .8,
                       ),
                       gradient: glass
@@ -78,13 +81,17 @@ class FloatingNavBar extends StatelessWidget {
                               end: Alignment.bottomRight,
                               colors: [
                                 Color.alphaBlend(
-                                  Colors.white24,
-                                  scheme.surface.withValues(alpha: .76),
+                                  dark ? Colors.white10 : Colors.white24,
+                                  scheme.surface.withValues(
+                                    alpha: dark ? .72 : .76,
+                                  ),
                                 ),
                                 scheme.surfaceContainerHigh.withValues(
-                                  alpha: .71,
+                                  alpha: dark ? .66 : .71,
                                 ),
-                                scheme.primaryContainer.withValues(alpha: .78),
+                                scheme.primaryContainer.withValues(
+                                  alpha: dark ? .54 : .78,
+                                ),
                               ],
                             )
                           : null,

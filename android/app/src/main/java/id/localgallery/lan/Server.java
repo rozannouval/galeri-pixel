@@ -255,7 +255,7 @@ class Server implements Runnable {
                   + "Connection: close\r\n"
                   + "Cache-Control: no-store\r\n"
                   + "X-Content-Type-Options: nosniff\r\n"
-                  + "Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline';"
+                  + "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
                   + " frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n"
                   + "Content-Type: "
                   + type
