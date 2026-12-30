@@ -1,3 +1,5 @@
+import '../widgets/glass.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -294,399 +296,427 @@ class _SettingsScreenState extends State<SettingsScreen>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pengaturan')),
-      body: ListenableBuilder(
-        listenable: s,
-        builder: (context, _) {
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-            children: [
-              _Section(
-                title: 'Tampilan',
-                children: [
-                  _Block(
-                    title: 'Tema',
-                    child: SegmentedButton<ThemeMode>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          label: Text('Sistem'),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          label: Text('Terang'),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          label: Text('Gelap'),
-                        ),
-                      ],
-                      selected: {s.themeMode},
-                      onSelectionChanged: (v) => s.setThemeMode(v.first),
-                    ),
-                  ),
-                  _Block(
-                    title: 'Gaya tampilan',
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final style in VisualStyle.values)
-                          ChoiceChip(
-                            label: Text(switch (style) {
-                              VisualStyle.expressive => 'Expressive',
-                              VisualStyle.glass => 'Liquid Glass',
-                              VisualStyle.forest => 'Hutan',
-                            }),
-                            selected: s.style == style,
-                            onSelected: (_) => s.setStyle(style),
+      appBar: AppBar(
+        backgroundColor: GlassMode.of(context) ? Colors.transparent : null,
+        title: const Text('Pengaturan'),
+      ),
+      body: GlassBackdrop(
+        child: ListenableBuilder(
+          listenable: s,
+          builder: (context, _) {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+              children: [
+                _Section(
+                  title: 'Tampilan',
+                  children: [
+                    _Block(
+                      title: 'Tema',
+                      child: SegmentedButton<ThemeMode>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            label: Text('Sistem'),
                           ),
-                      ],
-                    ),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Label navigasi bawah'),
-                    subtitle: const Text('Tampilkan nama di bawah ikon'),
-                    value: s.navLabels,
-                    onChanged: s.setNavLabels,
-                  ),
-                  if (s.style == VisualStyle.expressive)
-                    SwitchListTile(
-                      title: const Text('Warna dinamis'),
-                      subtitle: const Text(
-                        'Ikuti warna wallpaper (Android 12 ke atas)',
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            label: Text('Terang'),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            label: Text('Gelap'),
+                          ),
+                        ],
+                        selected: {s.themeMode},
+                        onSelectionChanged: (v) => s.setThemeMode(v.first),
                       ),
-                      value: s.dynamicColor,
-                      onChanged: s.setDynamicColor,
                     ),
-                  _Block(
-                    title: 'Ukuran grid foto',
-                    child: SegmentedButton<GridSize>(
-                      showSelectedIcon: false,
-                      segments: [
-                        for (final g in GridSize.values)
-                          ButtonSegment(value: g, label: Text(g.label)),
-                      ],
-                      selected: {s.gridSize},
-                      onSelectionChanged: (v) => s.setGridSize(v.first),
-                    ),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Tampilkan durasi video'),
-                    subtitle: const Text('Lencana durasi di pojok kotak video'),
-                    value: s.showDuration,
-                    onChanged: s.setShowDuration,
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Galeri',
-                children: [
-                  ListTile(
-                    title: const Text('Urutan'),
-                    subtitle: Text(s.sort.label),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () async {
-                      final v = await _pick<SortMode>('Urutan', [
-                        for (final o in SortMode.values) (o, o.label),
-                      ], s.sort);
-                      if (v != null) s.setSort(v);
-                    },
-                  ),
-                  ListTile(
-                    title: const Text('Pengelompokan tanggal'),
-                    subtitle: Text(
-                      s.sort.byDate
-                          ? s.group.label
-                          : '${s.group.label} (hanya untuk urutan tanggal)',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () async {
-                      final v = await _pick<GroupMode>(
-                        'Pengelompokan tanggal',
-                        [for (final o in GroupMode.values) (o, o.label)],
-                        s.group,
-                      );
-                      if (v != null) s.setGroup(v);
-                    },
-                  ),
-                  ListTile(
-                    title: const Text('Favorit'),
-                    subtitle: Text(
-                      '${s.favorites.length} item · tersimpan di aplikasi ini',
-                    ),
-                    trailing: TextButton(
-                      onPressed: s.favorites.isEmpty
-                          ? null
-                          : () => _confirm(
-                              'Hapus semua favorit?',
-                              'Foto dan video tidak dihapus, hanya tanda favoritnya.',
-                              'Hapus tanda',
-                              s.clearFavorites,
+                    _Block(
+                      title: 'Gaya tampilan',
+                      child: SegmentedButton<VisualStyle>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: VisualStyle.expressive,
+                            label: Text('Expressive'),
+                          ),
+                          ButtonSegment(
+                            value: VisualStyle.glass,
+                            label: Text(
+                              'Liquid Glass',
+                              textAlign: TextAlign.center,
                             ),
-                      child: const Text('Kosongkan'),
-                    ),
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Pemutar video',
-                children: [
-                  SwitchListTile(
-                    title: const Text('Putar otomatis'),
-                    subtitle: const Text('Mulai memutar saat video dibuka'),
-                    value: s.videoAutoplay,
-                    onChanged: s.setVideoAutoplay,
-                  ),
-                  SwitchListTile(
-                    title: const Text('Ulangi video'),
-                    subtitle: const Text('Putar ulang otomatis hingga selesai'),
-                    value: s.videoLoop,
-                    onChanged: s.setVideoLoop,
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Share Live',
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.router_outlined),
-                    title: const Text('Mode jaringan'),
-                    subtitle: Text(s.networkMode.label),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () async {
-                      final v = await _pick<ShareNetworkMode>('Mode jaringan', [
-                        for (final m in ShareNetworkMode.values) (m, m.label),
-                      ], s.networkMode);
-                      if (v != null) s.setNetworkMode(v);
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.language_rounded),
-                    title: const Text('Nama domain'),
-                    subtitle: Text('http://${s.hostName}.local'),
-                    trailing: const Icon(Icons.edit_outlined),
-                    onTap: _editHost,
-                  ),
-                  SwitchListTile(
-                    title: const Text('Umumkan nama .local (mDNS)'),
-                    subtitle: const Text(
-                      'Matikan jika jaringan tidak mendukung; gunakan alamat IP atau QR.',
-                    ),
-                    value: s.mdns,
-                    onChanged: s.setMdns,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.settings_ethernet_rounded),
-                    title: const Text('Port'),
-                    subtitle: Text(
-                      s.port == 0 ? 'Otomatis (80, lalu 2026)' : '${s.port}',
-                    ),
-                    trailing: const Icon(Icons.edit_outlined),
-                    onTap: _editPort,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.timer_outlined),
-                    title: const Text('Durasi sesi'),
-                    subtitle: Text(_minutesLabel(s.sessionMinutes)),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () async {
-                      final v = await _pick<int>('Durasi sesi', [
-                        for (final m in const [30, 60, 120, 240, 480])
-                          (m, _minutesLabel(m)),
-                      ], s.sessionMinutes);
-                      if (v != null) s.setSessionMinutes(v);
-                    },
-                  ),
-                  SwitchListTile(
-                    title: const Text('Mode kelola sebagai bawaan'),
-                    subtitle: const Text(
-                      'Izinkan unggah, salin, pindah, dan hapus dari browser',
-                    ),
-                    value: s.manageDefault,
-                    onChanged: s.setManageDefault,
-                  ),
-                  if (widget.sessionActive)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                      child: Text(
-                        'Sesi sedang aktif. Perubahan berlaku pada sesi berikutnya.',
-                        style: TextStyle(color: scheme.tertiary),
-                      ),
-                    ),
-                ],
-              ),
-              _Section(
-                title: 'Izin',
-                children: [
-                  _PermissionTile(
-                    icon: Icons.photo_library_outlined,
-                    title: 'Foto dan video',
-                    status: !_perms.allowed
-                        ? 'Ditolak'
-                        : _perms.full
-                        ? 'Akses penuh'
-                        : 'Akses terbatas',
-                    granted: _perms.full,
-                    onTap: () =>
-                        widget.backend.requestPermission(kind: 'media'),
-                  ),
-                  _PermissionTile(
-                    icon: Icons.place_outlined,
-                    title: 'Lokasi foto (GPS di detail)',
-                    status: _perms.location ? 'Diizinkan' : 'Belum diizinkan',
-                    granted: _perms.location,
-                    onTap: () =>
-                        widget.backend.requestPermission(kind: 'location'),
-                  ),
-                  _PermissionTile(
-                    icon: Icons.notifications_outlined,
-                    title: 'Notifikasi sesi Wi-Fi',
-                    status: _perms.notifications
-                        ? 'Diizinkan'
-                        : 'Belum diizinkan',
-                    granted: _perms.notifications,
-                    onTap: () =>
-                        widget.backend.requestPermission(kind: 'notifications'),
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Penyimpanan',
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.cleaning_services_outlined),
-                    title: const Text('Bersihkan cache thumbnail'),
-                    subtitle: const Text('Foto asli tidak terpengaruh'),
-                    onTap: () async {
-                      PaintingBinding.instance.imageCache.clear();
-                      PaintingBinding.instance.imageCache.clearLiveImages();
-                      final freed = await widget.backend.clearCache();
-                      _toast(
-                        'Cache dibersihkan (${(freed / 1048576).toStringAsFixed(1)} MB).',
-                      );
-                    },
-                  ),
-                ],
-              ),
-              _Section(
-                title: 'Tentang',
-                children: [
-                  ListTile(
-                    leading: const GapixLogo(size: 40),
-                    title: const Text('Gapix'),
-                    subtitle: Text(
-                      'Versi ${_info.version.isEmpty ? kAppVersion : _info.version}'
-                      '${_info.build > 0 ? " (build ${_info.build})" : ""}\n'
-                      '${_info.device}${_info.android.isEmpty ? "" : " · Android ${_info.android}"}',
-                    ),
-                    isThreeLine: true,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                    child: Material(
-                      color: scheme.tertiaryContainer.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(18),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.star_rounded,
-                          color: scheme.onTertiaryContainer,
-                        ),
-                        title: Text(
-                          'Suka menggunakan Gapix?',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onTertiaryContainer,
                           ),
-                        ),
-                        subtitle: Text(
-                          'Beri bintang di GitHub untuk mendukung pengembangan',
-                          style: TextStyle(color: scheme.onTertiaryContainer),
-                        ),
-                        trailing: Icon(
-                          Icons.open_in_new_rounded,
-                          size: 18,
-                          color: scheme.onTertiaryContainer,
-                        ),
-                        onTap: () => widget.backend.openUrl(kRepoUrl),
+                          ButtonSegment(
+                            value: VisualStyle.forest,
+                            label: Text('Hutan'),
+                          ),
+                        ],
+                        selected: {s.style},
+                        onSelectionChanged: (v) => s.setStyle(v.first),
                       ),
                     ),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Cek pembaruan otomatis'),
-                    subtitle: const Text(
-                      'Maksimal 1× sehari bila terhubung internet (opsional, aplikasi tetap jalan offline)',
+                    SwitchListTile(
+                      title: const Text('Label navigasi bawah'),
+                      subtitle: const Text('Tampilkan nama di bawah ikon'),
+                      value: s.navLabels,
+                      onChanged: s.setNavLabels,
                     ),
-                    value: s.autoCheckUpdate,
-                    onChanged: s.setAutoCheckUpdate,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.system_update_rounded),
-                    title: const Text('Periksa pembaruan sekarang'),
-                    trailing: _checkingUpdate
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.chevron_right_rounded),
-                    onTap: _checkUpdateManual,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.new_releases_outlined),
-                    title: const Text('Catatan rilis (Yang baru)'),
-                    onTap: () => showWhatsNewSheet(context),
-                  ),
-                  const ListTile(
-                    leading: Icon(Icons.copyright_rounded),
-                    title: Text(kAuthorName),
-                    subtitle: Text(kCopyrightLine),
-                  ),
-                  const ListTile(
-                    leading: Icon(Icons.shield_outlined),
-                    title: Text('Keamanan Share Live'),
-                    subtitle: Text(
-                      'Sesi memakai HTTP tanpa enkripsi. Gunakan hanya di Wi-Fi pribadi '
-                      'atau Hotspot Anda dan hentikan sesi setelah selesai.',
+                    if (s.style == VisualStyle.expressive)
+                      SwitchListTile(
+                        title: const Text('Warna dinamis'),
+                        subtitle: const Text(
+                          'Ikuti warna wallpaper (Android 12 ke atas)',
+                        ),
+                        value: s.dynamicColor,
+                        onChanged: s.setDynamicColor,
+                      ),
+                    _Block(
+                      title: 'Ukuran grid foto',
+                      child: SegmentedButton<GridSize>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final g in GridSize.values)
+                            ButtonSegment(value: g, label: Text(g.label)),
+                        ],
+                        selected: {s.gridSize},
+                        onSelectionChanged: (v) => s.setGridSize(v.first),
+                      ),
                     ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.description_outlined),
-                    title: const Text('Lisensi sumber terbuka'),
-                    onTap: () => showLicensePage(
-                      context: context,
-                      applicationName: 'Gapix',
-                      applicationVersion: _info.version.isEmpty
-                          ? kAppVersion
-                          : _info.version,
+                    SwitchListTile(
+                      title: const Text('Tampilkan durasi video'),
+                      subtitle: const Text(
+                        'Lencana durasi di pojok kotak video',
+                      ),
+                      value: s.showDuration,
+                      onChanged: s.setShowDuration,
                     ),
-                  ),
-                  ListTile(
-                    leading: Icon(
-                      Icons.restart_alt_rounded,
-                      color: scheme.error,
-                    ),
-                    title: Text(
-                      'Atur ulang pengaturan',
-                      style: TextStyle(color: scheme.error),
-                    ),
-                    subtitle: const Text('Favorit tetap tersimpan'),
-                    onTap: () => _confirm(
-                      'Atur ulang pengaturan?',
-                      'Semua pengaturan kembali ke bawaan.',
-                      'Atur ulang',
-                      () async {
-                        await s.resetPreferences();
-                        _toast('Pengaturan diatur ulang.');
+                  ],
+                ),
+                _Section(
+                  title: 'Galeri',
+                  children: [
+                    ListTile(
+                      title: const Text('Urutan'),
+                      subtitle: Text(s.sort.label),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        final v = await _pick<SortMode>('Urutan', [
+                          for (final o in SortMode.values) (o, o.label),
+                        ], s.sort);
+                        if (v != null) s.setSort(v);
                       },
                     ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
+                    ListTile(
+                      title: const Text('Pengelompokan tanggal'),
+                      subtitle: Text(
+                        s.sort.byDate
+                            ? s.group.label
+                            : '${s.group.label} (hanya untuk urutan tanggal)',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        final v = await _pick<GroupMode>(
+                          'Pengelompokan tanggal',
+                          [for (final o in GroupMode.values) (o, o.label)],
+                          s.group,
+                        );
+                        if (v != null) s.setGroup(v);
+                      },
+                    ),
+                    ListTile(
+                      title: const Text('Favorit'),
+                      subtitle: Text(
+                        '${s.favorites.length} item · tersimpan di aplikasi ini',
+                      ),
+                      trailing: TextButton(
+                        onPressed: s.favorites.isEmpty
+                            ? null
+                            : () => _confirm(
+                                'Hapus semua favorit?',
+                                'Foto dan video tidak dihapus, hanya tanda favoritnya.',
+                                'Hapus tanda',
+                                s.clearFavorites,
+                              ),
+                        child: const Text('Kosongkan'),
+                      ),
+                    ),
+                  ],
+                ),
+                _Section(
+                  title: 'Pemutar video',
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Putar otomatis'),
+                      subtitle: const Text('Mulai memutar saat video dibuka'),
+                      value: s.videoAutoplay,
+                      onChanged: s.setVideoAutoplay,
+                    ),
+                    SwitchListTile(
+                      title: const Text('Ulangi video'),
+                      subtitle: const Text(
+                        'Putar ulang otomatis hingga selesai',
+                      ),
+                      value: s.videoLoop,
+                      onChanged: s.setVideoLoop,
+                    ),
+                  ],
+                ),
+                _Section(
+                  title: 'Share Live',
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.router_outlined),
+                      title: const Text('Mode jaringan'),
+                      subtitle: Text(s.networkMode.label),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        final v = await _pick<ShareNetworkMode>(
+                          'Mode jaringan',
+                          [
+                            for (final m in ShareNetworkMode.values)
+                              (m, m.label),
+                          ],
+                          s.networkMode,
+                        );
+                        if (v != null) s.setNetworkMode(v);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.language_rounded),
+                      title: const Text('Nama domain'),
+                      subtitle: Text('http://${s.hostName}.local'),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: _editHost,
+                    ),
+                    SwitchListTile(
+                      title: const Text('Umumkan nama .local (mDNS)'),
+                      subtitle: const Text(
+                        'Matikan jika jaringan tidak mendukung; gunakan alamat IP atau QR.',
+                      ),
+                      value: s.mdns,
+                      onChanged: s.setMdns,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.settings_ethernet_rounded),
+                      title: const Text('Port'),
+                      subtitle: Text(
+                        s.port == 0 ? 'Otomatis (80, lalu 2026)' : '${s.port}',
+                      ),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: _editPort,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.timer_outlined),
+                      title: const Text('Durasi sesi'),
+                      subtitle: Text(_minutesLabel(s.sessionMinutes)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        final v = await _pick<int>('Durasi sesi', [
+                          for (final m in const [30, 60, 120, 240, 480])
+                            (m, _minutesLabel(m)),
+                        ], s.sessionMinutes);
+                        if (v != null) s.setSessionMinutes(v);
+                      },
+                    ),
+                    SwitchListTile(
+                      title: const Text('Mode kelola sebagai bawaan'),
+                      subtitle: const Text(
+                        'Izinkan unggah, salin, pindah, dan hapus dari browser',
+                      ),
+                      value: s.manageDefault,
+                      onChanged: s.setManageDefault,
+                    ),
+                    if (widget.sessionActive)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        child: Text(
+                          'Sesi sedang aktif. Perubahan berlaku pada sesi berikutnya.',
+                          style: TextStyle(color: scheme.tertiary),
+                        ),
+                      ),
+                  ],
+                ),
+                _Section(
+                  title: 'Izin',
+                  children: [
+                    _PermissionTile(
+                      icon: Icons.photo_library_outlined,
+                      title: 'Foto dan video',
+                      status: !_perms.allowed
+                          ? 'Ditolak'
+                          : _perms.full
+                          ? 'Akses penuh'
+                          : 'Akses terbatas',
+                      granted: _perms.full,
+                      onTap: () =>
+                          widget.backend.requestPermission(kind: 'media'),
+                    ),
+                    _PermissionTile(
+                      icon: Icons.place_outlined,
+                      title: 'Lokasi foto (GPS di detail)',
+                      status: _perms.location ? 'Diizinkan' : 'Belum diizinkan',
+                      granted: _perms.location,
+                      onTap: () =>
+                          widget.backend.requestPermission(kind: 'location'),
+                    ),
+                    _PermissionTile(
+                      icon: Icons.notifications_outlined,
+                      title: 'Notifikasi sesi Wi-Fi',
+                      status: _perms.notifications
+                          ? 'Diizinkan'
+                          : 'Belum diizinkan',
+                      granted: _perms.notifications,
+                      onTap: () => widget.backend.requestPermission(
+                        kind: 'notifications',
+                      ),
+                    ),
+                  ],
+                ),
+                _Section(
+                  title: 'Penyimpanan',
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.cleaning_services_outlined),
+                      title: const Text('Bersihkan cache thumbnail'),
+                      subtitle: const Text('Foto asli tidak terpengaruh'),
+                      onTap: () async {
+                        PaintingBinding.instance.imageCache.clear();
+                        PaintingBinding.instance.imageCache.clearLiveImages();
+                        final freed = await widget.backend.clearCache();
+                        _toast(
+                          'Cache dibersihkan (${(freed / 1048576).toStringAsFixed(1)} MB).',
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                _Section(
+                  title: 'Tentang',
+                  children: [
+                    ListTile(
+                      leading: const GapixLogo(size: 40),
+                      title: const Text('Gapix'),
+                      subtitle: Text(
+                        'Versi ${_info.version.isEmpty ? kAppVersion : _info.version}'
+                        '${_info.build > 0 ? " (build ${_info.build})" : ""}\n'
+                        '${_info.device}${_info.android.isEmpty ? "" : " · Android ${_info.android}"}',
+                      ),
+                      isThreeLine: true,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: Material(
+                        color: scheme.tertiaryContainer.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(18),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.star_rounded,
+                            color: scheme.onTertiaryContainer,
+                          ),
+                          title: Text(
+                            'Suka menggunakan Gapix?',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onTertiaryContainer,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Beri bintang di GitHub untuk mendukung pengembangan',
+                            style: TextStyle(color: scheme.onTertiaryContainer),
+                          ),
+                          trailing: Icon(
+                            Icons.open_in_new_rounded,
+                            size: 18,
+                            color: scheme.onTertiaryContainer,
+                          ),
+                          onTap: () async {
+                            await widget.backend.openUrl(kRepoUrl);
+                            await s.hideStar();
+                          },
+                        ),
+                      ),
+                    ),
+                    SwitchListTile(
+                      title: const Text('Cek pembaruan otomatis'),
+                      subtitle: const Text(
+                        'Maksimal 1× sehari bila terhubung internet (opsional, aplikasi tetap jalan offline)',
+                      ),
+                      value: s.autoCheckUpdate,
+                      onChanged: s.setAutoCheckUpdate,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.system_update_rounded),
+                      title: const Text('Periksa pembaruan sekarang'),
+                      trailing: _checkingUpdate
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.chevron_right_rounded),
+                      onTap: _checkUpdateManual,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.new_releases_outlined),
+                      title: const Text('Catatan rilis (Yang baru)'),
+                      onTap: () => showWhatsNewSheet(context),
+                    ),
+                    const ListTile(
+                      leading: Icon(Icons.copyright_rounded),
+                      title: Text(kAuthorName),
+                      subtitle: Text(kCopyrightLine),
+                    ),
+                    const ListTile(
+                      leading: Icon(Icons.shield_outlined),
+                      title: Text('Keamanan Share Live'),
+                      subtitle: Text(
+                        'Sesi memakai HTTP tanpa enkripsi. Gunakan hanya di Wi-Fi pribadi '
+                        'atau Hotspot Anda dan hentikan sesi setelah selesai.',
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.description_outlined),
+                      title: const Text('Lisensi sumber terbuka'),
+                      onTap: () => showLicensePage(
+                        context: context,
+                        applicationName: 'Gapix',
+                        applicationVersion: _info.version.isEmpty
+                            ? kAppVersion
+                            : _info.version,
+                      ),
+                    ),
+                    ListTile(
+                      leading: Icon(
+                        Icons.restart_alt_rounded,
+                        color: scheme.error,
+                      ),
+                      title: Text(
+                        'Atur ulang pengaturan',
+                        style: TextStyle(color: scheme.error),
+                      ),
+                      subtitle: const Text('Favorit tetap tersimpan'),
+                      onTap: () => _confirm(
+                        'Atur ulang pengaturan?',
+                        'Semua pengaturan kembali ke bawaan.',
+                        'Atur ulang',
+                        () async {
+                          await s.resetPreferences();
+                          _toast('Pengaturan diatur ulang.');
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -714,12 +744,7 @@ class _Section extends StatelessWidget {
                   ?.copyWith(color: scheme.primary),
             ),
           ),
-          Material(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(24),
-            clipBehavior: Clip.antiAlias,
-            child: Column(children: children),
-          ),
+          GlassPanel(child: Column(children: children)),
         ],
       ),
     );

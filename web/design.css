@@ -576,7 +576,7 @@ h3 {
 
 h3 {
   height: 52px;
-  font: 600 20px Georgia, "Noto Serif", serif;
+  font: 600 17px/1.25 "Roboto","Segoe UI",system-ui,sans-serif;
   justify-content: space-between;
   letter-spacing: -0.35px;
   color: var(--md-sys-color-on-surface);
@@ -860,27 +860,6 @@ h3 button {
 
 .login h1 {
   margin: 14px auto 8px;
-}
-
-.art {
-  margin: 28px auto 18px;
-  width: 120px;
-  height: 120px;
-  clip-path: var(--petal);
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  display: grid;
-  place-items: center;
-  position: relative;
-}
-
-.art svg + svg {
-  position: absolute;
-  right: 22px;
-  top: 23px;
-  border-radius: 50%;
-  background: var(--md-sys-color-primary-container);
-  padding: 4px;
 }
 
 .login input,
@@ -1428,4 +1407,118 @@ h3 button {
     93.26% 45.45%,
     94.54% 47.67%
   );
+}
+
+/* The local dashboard keeps its own device preferences. */
+.app {
+  --md-sys-shape-small: 12px;
+  --line: color-mix(in srgb,var(--md-sys-color-outline) 22%,transparent);
+  --pane: color-mix(in srgb,var(--md-sys-color-surface-container-lowest) 72%,transparent);
+  --tint: color-mix(in srgb,var(--md-sys-color-primary) 14%,transparent);
+  --wash: var(--md-sys-color-surface);
+  background: var(--wash);
+}
+.app.dark { color-scheme:dark; }
+.app.glass {
+  --wash: radial-gradient(ellipse at 12% 0%,#cdeaff,transparent 56%),linear-gradient(138deg,#f6f9ff,#e4defc);
+  --md-sys-color-surface:#edf3ff;
+  --md-sys-color-on-surface:#142138;
+  --md-sys-color-on-surface-variant:#425673;
+  --md-sys-color-primary:#2055ac;
+  --md-sys-color-on-primary:white;
+  --md-sys-color-primary-container:#cfe3ff;
+  --md-sys-color-on-primary-container:#102e65;
+  --md-sys-color-secondary-container:#d9e8ff;
+  --md-sys-color-on-secondary-container:#112b52;
+  --md-sys-color-surface-container-lowest:#fff;
+  --md-sys-color-surface-container-high:#e5ecf9;
+  --md-sys-color-surface-container-highest:#dbe6fa;
+  --line:#ffffffb8;
+}
+.app.glass.dark {
+  --wash: radial-gradient(ellipse at 6% 0%,#193959,transparent 54%),linear-gradient(138deg,#101427 50%,#292145);
+  --md-sys-color-surface:#10182b;
+  --md-sys-color-on-surface:#f3f7ff;
+  --md-sys-color-on-surface-variant:#b9cae4;
+  --md-sys-color-primary:#afceff;
+  --md-sys-color-on-primary:#092d63;
+  --md-sys-color-primary-container:#214984;
+  --md-sys-color-on-primary-container:#e4f1ff;
+  --md-sys-color-secondary-container:#304a72;
+  --md-sys-color-on-secondary-container:#e6eeff;
+  --md-sys-color-surface-container-lowest:#0e1728;
+  --md-sys-color-surface-container-high:#25344e;
+  --md-sys-color-surface-container-highest:#30425b;
+  --line:#ffffff26;
+}
+.app.forest {
+  --wash:#e5f4e9;
+  --md-sys-color-primary:#115b40;
+  --md-sys-color-primary-container:#c2edd8;
+  --md-sys-color-on-primary-container:#073e2c;
+  --md-sys-color-surface-container-lowest:#fafffc;
+  --md-sys-color-surface-container-high:#e0f1e6;
+  --md-sys-color-surface-container-highest:#d2ebdf;
+}
+.app.dark.forest {
+  --wash:#0c211a;
+  --md-sys-color-primary:#93dbb8;
+  --md-sys-color-on-primary:#0b3828;
+  --md-sys-color-primary-container:#225944;
+  --md-sys-color-on-primary-container:#b8f6d4;
+  --md-sys-color-surface-container-lowest:#122720;
+  --md-sys-color-surface-container-high:#1d392e;
+  --md-sys-color-surface-container-highest:#264838;
+}
+.brand img {
+  clip-path:polygon(7% 28.5%,22% 29%,37% 32%,45.6% 42%,56.6% 26%,72% 20%,86.5% 16%,74% 32%,65% 50.6%,72% 47.8%,73% 39.7%,77.5% 43.8%,81.3% 36.6%,84.4% 44.7%,88% 49%,94% 52%,92.8% 53%,75.6% 56.6%,63% 68.8%,40% 73.4%,34% 77%,22% 79%,10.6% 84%,16% 72%,24% 63%,31% 62%,44% 63%,47.5% 55%,22.5% 48.4%,16% 38%);
+}
+.look {display:flex;align-items:center;position:relative;gap:8px;border-radius:99px;padding:10px 14px;min-height:44px;background:var(--pane)}
+.look select{outline-offset:4px;font-size:14px}
+.look:focus-within{outline:2px solid var(--md-sys-color-primary)}
+.app .login{background:var(--wash)}
+.app .login form {border-radius:36px;box-shadow:0 24px 80px #0718441a;padding:36px clamp(20px,5vw,42px)}
+.login .brand {flex-direction:column;gap:0;font-size:19px}
+.login .brand img {width:104px;height:94px;object-fit:cover}
+.login h1 {font-size:30px;font-weight:650;letter-spacing:-1px;margin-top:26px}
+.login p {max-width:30ch;margin-inline:auto}
+.login input {font-variant-numeric:tabular-nums;border-radius:20px}
+.app .primary, .app .primary:hover:not(:disabled), .app nav button.active {
+  background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);
+}
+.app main,.app .login form,.app .search,.app .status,.app nav,.app .bar {
+  background:var(--pane);border:1px solid var(--line)
+}
+.glass :is(.bar,nav,.login form,.status,.look,.search,.dialog) {
+  backdrop-filter:blur(22px) saturate(150%);
+  box-shadow:inset 0 1px #ffffff28,0 8px 22px #0b16300d;
+}
+.glass .dialog{background:color-mix(in srgb,var(--md-sys-color-surface) 87%,transparent)}
+.app nav {padding:5px;border-radius:30px}
+.app nav button {min-height:46px}
+.app .search {height:48px;min-width:0}
+.app .heading h1{font-weight:650;letter-spacing:-.8px}
+.app .status{border-radius:22px}
+.app .short .selected {background:var(--tint)}
+.app .short img {border-radius:10px}
+.app .bar {overflow-x:auto;background:color-mix(in srgb,var(--md-sys-color-surface-container-high) 88%,transparent)}
+@media(max-width:1060px){
+  .look {width:44px;justify-content:center;padding:0}
+  .look select {position:absolute;inset:0;width:100%;opacity:0}
+}
+@media(max-width:660px){
+  .app header {flex-wrap:wrap;gap:6px;padding:6px 10px 10px}
+  .app .brand {gap:5px}
+  .app header .brand img{width:38px;height:38px}
+  .app .tools button,.app .tools .look {padding:0;width:39px;min-height:40px}
+  .app .search {flex-basis:100%;height:42px}
+  .app aside{background:transparent;border:0;padding:8px 12px calc(9px + env(safe-area-inset-bottom,0px))}
+  .app nav {margin:auto;width:min(100%,292px);gap:2px;border-radius:99px;box-shadow:0 5px 16px #101a3520}
+  .app nav button {min-width:0;border-radius:99px;justify-content:center;min-height:48px}
+  .app nav button span {display:none}
+  .app main {border-radius:22px;margin:0 5px}
+  .app .head {gap:6px;flex-wrap:wrap}
+  .app .controls {margin-left:auto}
+  .app .heading {flex:1}
+  .app .heading h1{overflow-wrap:anywhere}
 }

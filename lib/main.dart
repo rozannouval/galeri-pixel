@@ -3,6 +3,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_screen.dart';
+import 'widgets/glass.dart';
 import 'services/gallery_channel.dart';
 import 'state/app_settings.dart';
 import 'theme/gapix_theme.dart';
@@ -50,6 +51,10 @@ class GapixApp extends StatelessWidget {
 
             return MaterialApp(
               title: 'Gapix',
+              builder: (_, child) => GlassMode(
+                enabled: settings.style == VisualStyle.glass,
+                child: child!,
+              ),
               debugShowCheckedModeBanner: false,
               themeMode: settings.themeMode,
               theme: GapixTheme.build(

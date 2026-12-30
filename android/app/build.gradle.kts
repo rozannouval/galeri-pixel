@@ -25,8 +25,8 @@ android {
         applicationId = "id.localgallery.lan"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "3.5.0"
+        versionCode = 9
+        versionName = "3.6.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }

@@ -38,140 +38,181 @@ class FloatingNavBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final count = items.length;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Material(
-        elevation: 8,
-        shadowColor: Colors.black.withValues(alpha: 0.35),
-        color: scheme.surfaceContainerHighest.withValues(
-          alpha: glass ? 0.54 : 0.96,
-        ),
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: glass
-                ? Colors.white54
-                : scheme.outlineVariant.withValues(alpha: 0.5),
-            width: 0.8,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: BackdropFilter(
-          enabled: glass,
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SizedBox(
+          width: count * (showLabels ? 76.0 : 62.0) + 10,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: glass
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Colors.white24,
-                        Colors.transparent,
-                        Colors.white12,
-                      ],
-                    )
-                  : null,
+              borderRadius: BorderRadius.circular(50),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x29000000),
+                  blurRadius: 20,
+                  offset: Offset(0, 6),
+                ),
+              ],
             ),
-            child: SizedBox(
-              height: showLabels ? 68 : 56,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final itemWidth = constraints.maxWidth / count;
-                    return ListenableBuilder(
-                      listenable: pageController,
-                      builder: (context, _) {
-                        final rawPage =
-                            pageController.hasClients &&
-                                pageController.position.haveDimensions
-                            ? (pageController.page ?? selectedIndex.toDouble())
-                            : selectedIndex.toDouble();
-                        final page = rawPage.clamp(0.0, (count - 1).toDouble());
-                        final activeIdx = page.round();
-
-                        return Stack(
-                          children: [
-                            // Continuously sliding active indicator pill
-                            Positioned(
-                              left: page * itemWidth,
-                              top: 0,
-                              bottom: 0,
-                              width: itemWidth,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: scheme.secondaryContainer,
-                                  borderRadius: BorderRadius.circular(28),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(50),
+              clipBehavior: Clip.antiAlias,
+              child: BackdropFilter(
+                enabled: glass,
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Ink(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(50),
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: glass ? .72 : .98,
+                      ),
+                      border: Border.all(
+                        color: glass ? Colors.white54 : scheme.outlineVariant,
+                        width: .8,
+                      ),
+                      gradient: glass
+                          ? LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color.alphaBlend(
+                                  Colors.white24,
+                                  scheme.surface.withValues(alpha: .76),
                                 ),
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                for (var i = 0; i < count; i++)
-                                  Expanded(
-                                    child: Semantics(
-                                      button: true,
-                                      selected: i == activeIdx,
-                                      label: items[i].label,
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(28),
-                                        onTap: () => onSelect(i),
-                                        child: Center(
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Transform.scale(
-                                                scale:
-                                                    1.12 -
-                                                    0.12 *
-                                                        (page - i).abs().clamp(
-                                                          0.0,
-                                                          1.0,
-                                                        ),
-                                                child: Icon(
-                                                  i == activeIdx
-                                                      ? items[i].selectedIcon
-                                                      : items[i].icon,
-                                                  size: showLabels ? 22 : 24,
-                                                  color: i == activeIdx
-                                                      ? scheme
-                                                            .onSecondaryContainer
-                                                      : scheme.onSurfaceVariant,
-                                                ),
-                                              ),
-                                              if (showLabels) ...[
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  items[i].label,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: i == activeIdx
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                    color: i == activeIdx
-                                                        ? scheme
-                                                              .onSecondaryContainer
-                                                        : scheme
-                                                              .onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
+                                scheme.surfaceContainerHigh.withValues(
+                                  alpha: .71,
+                                ),
+                                scheme.primaryContainer.withValues(alpha: .78),
+                              ],
+                            )
+                          : null,
+                    ),
+                    child: SizedBox(
+                      height: showLabels ? 68 : 56,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final itemWidth = constraints.maxWidth / count;
+                            return ListenableBuilder(
+                              listenable: pageController,
+                              builder: (context, _) {
+                                final rawPage =
+                                    pageController.positions.length == 1 &&
+                                        pageController.position.haveDimensions
+                                    ? (pageController.page ??
+                                          selectedIndex.toDouble())
+                                    : selectedIndex.toDouble();
+                                final page = rawPage.clamp(
+                                  0.0,
+                                  (count - 1).toDouble(),
+                                );
+                                final activeIdx = page.round();
+
+                                return Stack(
+                                  children: [
+                                    // Continuously sliding active indicator pill
+                                    Positioned(
+                                      left: page * itemWidth,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: itemWidth,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: scheme.secondaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            28,
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        );
-                      },
-                    );
-                  },
+                                    Row(
+                                      children: [
+                                        for (var i = 0; i < count; i++)
+                                          Expanded(
+                                            child: Semantics(
+                                              button: true,
+                                              selected: i == activeIdx,
+                                              label: items[i].label,
+                                              child: InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(28),
+                                                onTap: () => onSelect(i),
+                                                child: Center(
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Transform.scale(
+                                                        scale:
+                                                            1.12 -
+                                                            0.12 *
+                                                                (page - i)
+                                                                    .abs()
+                                                                    .clamp(
+                                                                      0.0,
+                                                                      1.0,
+                                                                    ),
+                                                        child: Icon(
+                                                          i == activeIdx
+                                                              ? items[i]
+                                                                    .selectedIcon
+                                                              : items[i].icon,
+                                                          size: showLabels
+                                                              ? 22
+                                                              : 24,
+                                                          color: i == activeIdx
+                                                              ? scheme
+                                                                    .onSecondaryContainer
+                                                              : scheme
+                                                                    .onSurfaceVariant,
+                                                        ),
+                                                      ),
+                                                      if (showLabels) ...[
+                                                        const SizedBox(
+                                                          height: 2,
+                                                        ),
+                                                        Text(
+                                                          items[i].label,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                i == activeIdx
+                                                                ? FontWeight
+                                                                      .w700
+                                                                : FontWeight
+                                                                      .w500,
+                                                            color:
+                                                                i == activeIdx
+                                                                ? scheme
+                                                                      .onSecondaryContainer
+                                                                : scheme
+                                                                      .onSurfaceVariant,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

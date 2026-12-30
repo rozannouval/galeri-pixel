@@ -28,6 +28,10 @@ with sync_playwright() as p:
  page.wait_for_timeout(600)
  print('count',page.locator('.tile').count(),'thumb',calls.count('thumb'),errors,flush=True)
  assert page.locator('.tile').count()<100 and calls.count('thumb')<40
+ page.select_option('select[aria-label="Gaya tampilan"]','forest')
+ assert page.locator('.app.forest').count()==1
+ page.select_option('select[aria-label="Gaya tampilan"]','glass')
+ assert page.locator('.app.glass').count()==1
  page.click('[title="Pilih semua"]')
  assert "10000" in page.locator(".bar b").inner_text()
  page.click('[title="Batalkan semua"]')

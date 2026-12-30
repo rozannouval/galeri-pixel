@@ -55,7 +55,7 @@ public class Main extends FlutterActivity {
   String lastDirect = "", cachedQr = "";
   boolean active;
   String[] perms;
-  MethodChannel.Result trashResult, legacyResult, moveResult;
+  MethodChannel.Result musicResult, trashResult, legacyResult, moveResult;
   final ArrayDeque<Uri> legacyQueue = new ArrayDeque<>();
   final ArrayList<Uri> pendingMoveUris = new ArrayList<>();
   String pendingMoveDest = "";
@@ -99,6 +99,13 @@ public class Main extends FlutterActivity {
   @Override
   protected void onActivityResult(int r, int c, Intent i) {
     super.onActivityResult(r, c, i);
+    if (r == 85 && musicResult != null) {
+      MethodChannel.Result callback = musicResult;
+      musicResult = null;
+      Uri uri = c == RESULT_OK && i != null ? i.getData() : null;
+      callback.success(uri == null ? null : uri.toString());
+      return;
+    }
     if (r == 80 && waiting != null) {
       waiting.ok = c == RESULT_OK;
       waiting.latch.countDown();
@@ -222,6 +229,22 @@ public class Main extends FlutterActivity {
         else stopService(svc);
         result.success(null);
         break;
+      case "pickMusic":
+        if (musicResult != null) {
+          result.error("busy", "Pemilih audio sedang terbuka.", null);
+          return;
+        }
+        musicResult = result;
+        try {
+          startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+              .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
+              .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), 85);
+        } catch (RuntimeException e) {
+          musicResult = null;
+          result.error("audio", "Tidak dapat membuka pemilih musik.", null);
+        }
+        return;
       case "saveEdited":
         handleSaveEdited(call, result);
         break;

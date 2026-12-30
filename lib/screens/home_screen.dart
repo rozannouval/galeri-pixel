@@ -1,3 +1,6 @@
+import '../widgets/glass.dart';
+import '../widgets/collage_screen.dart';
+
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
@@ -652,6 +655,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
+        backgroundColor: GlassMode.of(context) ? Colors.transparent : null,
+        showDragHandle: !GlassMode.of(context),
         builder: (sheetCtx) {
           return StatefulBuilder(
             builder: (context, setModalState) {
@@ -769,153 +774,217 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       },
       child: Scaffold(
         extendBody: true,
-        body: Row(
-          children: [
-            if (useRail)
-              SafeArea(
-                child: NavigationRail(
-                  selectedIndex: _tab.index,
-                  onDestinationSelected: (i) =>
-                      _navigate(_GalleryTab.values[i]),
-                  destinations: [
-                    for (final item in _navItems)
-                      NavigationRailDestination(
-                        icon: Icon(item.icon),
-                        selectedIcon: Icon(item.selectedIcon),
-                        label: Text(item.label),
+        body: GlassBackdrop(
+          child: Row(
+            children: [
+              if (useRail)
+                SafeArea(
+                  child: NavigationRail(
+                    selectedIndex: _tab.index,
+                    onDestinationSelected: (i) =>
+                        _navigate(_GalleryTab.values[i]),
+                    destinations: [
+                      for (final item in _navItems)
+                        NavigationRailDestination(
+                          icon: Icon(item.icon),
+                          selectedIcon: Icon(item.selectedIcon),
+                          label: Text(item.label),
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Column(
+                      children: [
+                        // Collapsible Top Bar frees screen area while scrolling down.
+                        ClipRect(
+                          child: AnimatedAlign(
+                            alignment: Alignment.topCenter,
+                            heightFactor: chromeShown ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeInOutCubic,
+                            child: Container(
+                              color: GlassMode.of(context)
+                                  ? Colors.transparent
+                                  : scheme.surface,
+                              padding: EdgeInsets.only(top: topPad),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildTopBar(
+                                    scheme,
+                                    textTheme,
+                                    activeFiltered.items,
+                                    allSelected,
+                                  ),
+                                  if (!s.starSeen &&
+                                      _tab == _GalleryTab.galeri &&
+                                      _picked.isEmpty &&
+                                      !_searching &&
+                                      media.size.height > 470)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        0,
+                                        12,
+                                        8,
+                                      ),
+                                      child: GlassPanel(
+                                        radius: 20,
+                                        child: ListTile(
+                                          dense: true,
+                                          contentPadding: const EdgeInsets.only(
+                                            left: 16,
+                                            right: 4,
+                                          ),
+                                          title: const Text(
+                                            'Seberapa suka Anda dengan Gapix?',
+                                          ),
+                                          subtitle: Text(
+                                            'Beri bintang di GitHub',
+                                            style: TextStyle(
+                                              color: scheme.primary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          trailing: IconButton(
+                                            tooltip: 'Tutup ajakan',
+                                            onPressed: s.hideStar,
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                          ),
+                                          onTap: () async {
+                                            try {
+                                              await widget.backend.openUrl(
+                                                kRepoUrl,
+                                              );
+                                              await s.hideStar();
+                                            } catch (_) {
+                                              if (mounted) {
+                                                _showMessage(
+                                                  'GitHub tidak dapat dibuka.',
+                                                );
+                                              }
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  if (_update != null &&
+                                      _picked.isEmpty &&
+                                      !_searching)
+                                    _buildUpdateBanner(scheme, _update!),
+                                  if (!_full && !_busy)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        0,
+                                        12,
+                                        8,
+                                      ),
+                                      child: FilledButton.tonalIcon(
+                                        onPressed:
+                                            widget.backend.requestPermission,
+                                        icon: const Icon(
+                                          Icons.photo_library_outlined,
+                                        ),
+                                        label: Text(
+                                          _allowed
+                                              ? 'Akses terbatas · Atur izin'
+                                              : 'Izinkan foto dan video',
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: _busy
+                              ? const Center(child: CircularProgressIndicator())
+                              : NotificationListener<ScrollNotification>(
+                                  onNotification: _onScrollNotification,
+                                  child: PageView.builder(
+                                    controller: _pageController,
+                                    physics: _canSwipeTabs
+                                        ? const PageScrollPhysics()
+                                        : const NeverScrollableScrollPhysics(),
+                                    itemCount: _GalleryTab.values.length,
+                                    onPageChanged: _onPageChanged,
+                                    itemBuilder: (context, pageIndex) {
+                                      final tab = _GalleryTab.values[pageIndex];
+                                      final filtered = _filterFor(tab);
+                                      final albumOverview =
+                                          tab == _GalleryTab.album &&
+                                          _album.isEmpty;
+                                      return GalleryList(
+                                        key: ValueKey('tab-${tab.name}'),
+                                        controller:
+                                            _scrollControllers[pageIndex],
+                                        backend: widget.backend,
+                                        items: filtered.items,
+                                        albums: filtered.albums,
+                                        isAlbumOverview: albumOverview,
+                                        buildRows: (cols) =>
+                                            _rowsFor(tab, cols),
+                                        tileWidth: s.gridSize.tileWidth,
+                                        picked: _picked,
+                                        favorites: s.favorites,
+                                        showDuration: s.showDuration,
+                                        emptyMessage: _emptyMessageFor(tab),
+                                        labelForRow: _labelForRow,
+                                        onTapItem: (i) {
+                                          if (_picked.isNotEmpty) {
+                                            _toggleIds([filtered.items[i].id]);
+                                          } else {
+                                            _openItem(filtered.items, i);
+                                          }
+                                        },
+                                        onLongPressItem: (id) =>
+                                            _toggleIds([id]),
+                                        onToggleIds: _toggleIds,
+                                        onOpenAlbum: (path) => _navigate(
+                                          _GalleryTab.album,
+                                          album: path,
+                                          animatePage: false,
+                                        ),
+                                        onRefresh: _loadMedia,
+                                      );
+                                    },
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                    // Floating bottom navigation bar OR floating selection action bar.
+                    if (!useRail || _picked.isNotEmpty)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: bottomPad + 14,
+                        child: _picked.isNotEmpty
+                            ? Center(child: _buildSelectionBar(scheme))
+                            : FloatingNavBar(
+                                showLabels: widget.settings.navLabels,
+                                glass:
+                                    widget.settings.style == VisualStyle.glass,
+                                items: _navItems,
+                                selectedIndex: _tab.index,
+                                pageController: _pageController,
+                                onSelect: (i) =>
+                                    _navigate(_GalleryTab.values[i]),
+                              ),
                       ),
                   ],
                 ),
               ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Column(
-                    children: [
-                      // Collapsible Top Bar frees screen area while scrolling down.
-                      ClipRect(
-                        child: AnimatedAlign(
-                          alignment: Alignment.topCenter,
-                          heightFactor: chromeShown ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeInOutCubic,
-                          child: Container(
-                            color: scheme.surface,
-                            padding: EdgeInsets.only(top: topPad),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildTopBar(
-                                  scheme,
-                                  textTheme,
-                                  activeFiltered.items,
-                                  allSelected,
-                                ),
-                                if (_update != null &&
-                                    _picked.isEmpty &&
-                                    !_searching)
-                                  _buildUpdateBanner(scheme, _update!),
-                                if (!_full && !_busy)
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      0,
-                                      12,
-                                      8,
-                                    ),
-                                    child: FilledButton.tonalIcon(
-                                      onPressed:
-                                          widget.backend.requestPermission,
-                                      icon: const Icon(
-                                        Icons.photo_library_outlined,
-                                      ),
-                                      label: Text(
-                                        _allowed
-                                            ? 'Akses terbatas · Atur izin'
-                                            : 'Izinkan foto dan video',
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: _busy
-                            ? const Center(child: CircularProgressIndicator())
-                            : NotificationListener<ScrollNotification>(
-                                onNotification: _onScrollNotification,
-                                child: PageView.builder(
-                                  controller: _pageController,
-                                  physics: _canSwipeTabs
-                                      ? const PageScrollPhysics()
-                                      : const NeverScrollableScrollPhysics(),
-                                  itemCount: _GalleryTab.values.length,
-                                  onPageChanged: _onPageChanged,
-                                  itemBuilder: (context, pageIndex) {
-                                    final tab = _GalleryTab.values[pageIndex];
-                                    final filtered = _filterFor(tab);
-                                    final albumOverview =
-                                        tab == _GalleryTab.album &&
-                                        _album.isEmpty;
-                                    return GalleryList(
-                                      key: ValueKey('tab-${tab.name}'),
-                                      controller: _scrollControllers[pageIndex],
-                                      backend: widget.backend,
-                                      items: filtered.items,
-                                      albums: filtered.albums,
-                                      isAlbumOverview: albumOverview,
-                                      buildRows: (cols) => _rowsFor(tab, cols),
-                                      tileWidth: s.gridSize.tileWidth,
-                                      picked: _picked,
-                                      favorites: s.favorites,
-                                      showDuration: s.showDuration,
-                                      emptyMessage: _emptyMessageFor(tab),
-                                      labelForRow: _labelForRow,
-                                      onTapItem: (i) {
-                                        if (_picked.isNotEmpty) {
-                                          _toggleIds([filtered.items[i].id]);
-                                        } else {
-                                          _openItem(filtered.items, i);
-                                        }
-                                      },
-                                      onLongPressItem: (id) => _toggleIds([id]),
-                                      onToggleIds: _toggleIds,
-                                      onOpenAlbum: (path) => _navigate(
-                                        _GalleryTab.album,
-                                        album: path,
-                                        animatePage: false,
-                                      ),
-                                      onRefresh: _loadMedia,
-                                    );
-                                  },
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-                  // Floating bottom navigation bar OR floating selection action bar.
-                  if (!useRail || _picked.isNotEmpty)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: bottomPad + 14,
-                      child: _picked.isNotEmpty
-                          ? Center(child: _buildSelectionBar(scheme))
-                          : FloatingNavBar(
-                              showLabels: widget.settings.navLabels,
-                              glass: widget.settings.style == VisualStyle.glass,
-                              items: _navItems,
-                              selectedIndex: _tab.index,
-                              pageController: _pageController,
-                              onSelect: (i) => _navigate(_GalleryTab.values[i]),
-                            ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1040,6 +1109,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 style: textTheme.titleLarge,
               ),
             ),
+            if (_picked.length >= 2 &&
+                _picked.length <= 9 &&
+                visible
+                        .where((m) => _picked.contains(m.id) && !m.isVideo)
+                        .length ==
+                    _picked.length)
+              IconButton(
+                tooltip: 'Kolase',
+                icon: const Icon(Icons.dashboard_customize_outlined),
+                onPressed: () async {
+                  final photos = visible
+                      .where((m) => _picked.contains(m.id))
+                      .toList();
+                  final saved = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          CollageScreen(items: photos, backend: widget.backend),
+                    ),
+                  );
+                  if (mounted && saved == true) {
+                    _clearSelection();
+                    await _loadMedia();
+                    if (mounted) {
+                      _showMessage('Kolase tersimpan di Pictures/Gapix');
+                    }
+                  }
+                },
+              ),
             FilledButton.tonalIcon(
               onPressed: () {
                 if (allSelected) {
@@ -1114,12 +1212,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.arrow_back_rounded),
             )
           else ...[
-            const GapixLogo(size: 30),
+            if (_tab == _GalleryTab.galeri) const GapixLogo(size: 42),
             const SizedBox(width: 9),
           ],
           Expanded(
             child: Text(
-              _album.isNotEmpty ? _albumDisplayName(_album) : 'Gapix',
+              _album.isNotEmpty
+                  ? _albumDisplayName(_album)
+                  : switch (_tab) {
+                      _GalleryTab.galeri => 'Gapix',
+                      _GalleryTab.album => 'Folder',
+                      _ => _navItems[_tab.index].label,
+                    },
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.headlineMedium,
@@ -1136,26 +1240,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 2),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: _session.isOnline
-                  ? scheme.primary
-                  : scheme.tertiary,
-              foregroundColor: _session.isOnline
-                  ? scheme.onPrimary
-                  : scheme.onTertiary,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              minimumSize: const Size(0, 42),
+          if (MediaQuery.sizeOf(context).width < 370)
+            IconButton.filledTonal(
+              tooltip: _session.isOnline ? 'Live aktif' : 'Share Live',
+              onPressed: _allowed ? _openShareSheet : null,
+              icon: Icon(
+                _session.isOnline
+                    ? Icons.wifi_tethering_rounded
+                    : Icons.sensors_rounded,
+              ),
+            )
+          else if (GlassMode.of(context))
+            GlassPanel(
+              radius: 32,
+              child: TextButton.icon(
+                onPressed: _allowed ? _openShareSheet : null,
+                icon: Icon(
+                  _session.isOnline
+                      ? Icons.wifi_tethering_rounded
+                      : Icons.sensors_rounded,
+                  size: 19,
+                ),
+                label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
+              ),
+            )
+          else
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _session.isOnline
+                    ? scheme.primary
+                    : scheme.tertiary,
+                foregroundColor: _session.isOnline
+                    ? scheme.onPrimary
+                    : scheme.onTertiary,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                minimumSize: const Size(0, 42),
+              ),
+              onPressed: _allowed ? _openShareSheet : null,
+              icon: Icon(
+                _session.isOnline
+                    ? Icons.wifi_tethering_rounded
+                    : Icons.sensors_rounded,
+                size: 19,
+              ),
+              label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
             ),
-            onPressed: _allowed ? _openShareSheet : null,
-            icon: Icon(
-              _session.isOnline
-                  ? Icons.wifi_tethering_rounded
-                  : Icons.sensors_rounded,
-              size: 19,
-            ),
-            label: Text(_session.isOnline ? 'Live aktif' : 'Share Live'),
-          ),
         ],
       ),
     );

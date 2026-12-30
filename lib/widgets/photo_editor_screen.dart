@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -7,7 +8,7 @@ import '../models/media_item.dart';
 import '../services/gallery_channel.dart';
 import '../utils/color_matrix.dart';
 
-enum _EditorTab { pangkas, sesuaikan, filter, mask, markup }
+enum _EditorTab { pangkas, sesuaikan, filter, mask, markup, text }
 
 class _Mask {
   Offset center = const Offset(.5, .5);
@@ -194,7 +195,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     }
     if (_preset != FilterPreset.asli) return true;
     if (_adj.values.any((v) => v.abs() > 0.005)) return true;
-    if (_masks.isNotEmpty || _strokes.isNotEmpty) return true;
+    if (_captions.isNotEmpty || _masks.isNotEmpty || _strokes.isNotEmpty) {
+      return true;
+    }
     return false;
   }
 
@@ -251,6 +254,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       for (final k in _AdjustKey.values) {
         _adj[k] = 0.0;
       }
+      _captions.clear();
       _masks.clear();
       _strokes.clear();
       _activeStroke = null;
@@ -313,12 +317,73 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     return discard == true;
   }
 
+  final _captions = <_Caption>[];
+  int _captionIndex = 0;
+  _Caption get _caption => _captions[_captionIndex];
+
+  Future<void> _enterText({bool edit = false}) async {
+    var value = edit ? _caption.text : '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(edit ? 'Ubah teks' : 'Tambah teks'),
+        content: TextFormField(
+          initialValue: value,
+          autofocus: true,
+          maxLength: 160,
+          maxLines: 3,
+          onChanged: (v) => value = v,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
+            },
+            child: const Text('Terapkan'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (edit) {
+        _caption.text = result;
+      } else {
+        _captionIndex = _captions.length;
+        _captions.add(_Caption(result));
+      }
+    });
+  }
+
+  Future<Uint8List> _renderText() async {
+    final ratio = _geoAspect * _crop.width / _crop.height;
+    final width = (2048 * math.min(1.0, ratio)).round().clamp(1, 2048);
+    final height = (2048 * math.min(1.0, 1 / ratio)).round().clamp(1, 2048);
+    final recorder = ui.PictureRecorder();
+    _CaptionPainter(_captions)
+        .paint(Canvas(recorder), Size(width.toDouble(), height.toDouble()));
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(width, height);
+    picture.dispose();
+    try {
+      return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer
+          .asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
   Future<void> _saveCopy() async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
       final saved = await widget.backend.saveEdited({
         'id': widget.item.id,
+        if (_captions.isNotEmpty) 'lettering': await _renderText(),
         'masks': [for (final mask in _masks) mask.payload()],
         'matrix': _currentMatrix(),
         'cropLeft': _crop.left,
@@ -636,6 +701,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                               ),
                             ),
                           ),
+                          if (_captions.isNotEmpty)
+                            Positioned.fromRect(
+                              rect: cropPx,
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _CaptionPainter(_captions),
+                                ),
+                              ),
+                            ),
                           // Show cropped boundary cleanly on all tabs; show L-handles on Pangkas.
                           Positioned.fill(
                             child: IgnorePointer(
@@ -655,6 +729,20 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                         ],
                       );
 
+                      if (_tab == _EditorTab.text) {
+                        void place(Offset p) {
+                          if (_captions.isNotEmpty) {
+                            setState(() => _caption.center = toNorm(p));
+                          }
+                        }
+
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanUpdate: (d) => place(d.localPosition),
+                          onTapUp: (d) => place(d.localPosition),
+                          child: canvasStack,
+                        );
+                      }
                       if (_tab == _EditorTab.mask) {
                         void place(Offset position) {
                           if (_masks.isNotEmpty) {
@@ -916,6 +1004,14 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   Widget _buildSliderArea(ColorScheme scheme) {
+    if (_tab == _EditorTab.text && _captions.isNotEmpty) {
+      return Slider(
+        value: _caption.scale,
+        min: .025,
+        max: .24,
+        onChanged: (v) => setState(() => _caption.scale = v),
+      );
+    }
     if (_tab == _EditorTab.pangkas && _straightenOpen) {
       return _buildSlider(
         label: 'Luruskan',
@@ -1035,6 +1131,82 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   Widget _buildToolStrip(ColorScheme scheme) {
     final children = <Widget>[];
     switch (_tab) {
+      case _EditorTab.text:
+        return SizedBox(
+          height: 62,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              TextButton.icon(
+                onPressed: () => _enterText(),
+                icon: const Icon(Icons.add),
+                label: const Text('Tambah teks'),
+              ),
+              if (_captions.isNotEmpty) ...[
+                for (var i = 0; i < _captions.length; i++)
+                  Center(
+                    child: ChoiceChip(
+                      label: Text('${i + 1}'),
+                      selected: i == _captionIndex,
+                      onSelected: (_) => setState(() => _captionIndex = i),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Ubah teks',
+                  onPressed: () => _enterText(edit: true),
+                  icon: const Icon(Icons.edit_outlined, color: Colors.white),
+                ),
+                for (final f in _Caption.fonts.keys)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Center(
+                      child: ChoiceChip(
+                        label: Text(
+                          f,
+                          style: TextStyle(fontFamily: _Caption.fonts[f]),
+                        ),
+                        selected: f == _caption.font,
+                        onSelected: (_) => setState(() => _caption.font = f),
+                      ),
+                    ),
+                  ),
+                for (final c in [
+                  Colors.white,
+                  Colors.black,
+                  Colors.amber,
+                  Colors.pinkAccent,
+                  Colors.cyanAccent,
+                ])
+                  IconButton(
+                    tooltip: 'Warna teks',
+                    onPressed: () => setState(() => _caption.color = c),
+                    icon: CircleAvatar(
+                      radius: 15,
+                      backgroundColor: c,
+                      child: _caption.color == c
+                          ? Icon(
+                              Icons.check,
+                              size: 18,
+                              color: c == Colors.black
+                                  ? Colors.white
+                                  : Colors.black,
+                            )
+                          : null,
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Hapus teks',
+                  onPressed: () => setState(() {
+                    _captions.removeAt(_captionIndex);
+                    _captionIndex = 0;
+                  }),
+                  icon: const Icon(Icons.delete_outline, color: Colors.white),
+                ),
+              ],
+            ],
+          ),
+        );
       case _EditorTab.pangkas:
         for (final c in _AspectChoice.values) {
           children.add(
@@ -1237,6 +1409,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             tabPill(_EditorTab.filter, 'Filter'),
             tabPill(_EditorTab.mask, 'Mask'),
             tabPill(_EditorTab.markup, 'Markup'),
+            tabPill(_EditorTab.text, 'Teks'),
           ],
         ),
       ),
@@ -1540,4 +1713,67 @@ class _MarkupPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MarkupPainter old) =>
       old.revision != revision || old.cropRect != cropRect;
+}
+
+class _Caption {
+  _Caption(this.text);
+  static const fonts = {
+    'Roboto': 'Roboto',
+    'Serif': 'serif',
+    'Mono': 'monospace',
+    'Condensed': 'sans-serif-condensed',
+    'Script': 'cursive',
+    'Black': 'sans-serif-black',
+  };
+  String text, font = 'Roboto';
+  Color color = Colors.white;
+  double scale = .085;
+  Offset center = const Offset(.5, .5);
+}
+
+class _CaptionPainter extends CustomPainter {
+  _CaptionPainter(this.layers);
+  final List<_Caption> layers;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (final l in layers) {
+      final pixels = l.scale * size.shortestSide;
+      final painter = TextPainter(
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+        text: TextSpan(
+          text: l.text,
+          style: TextStyle(
+            color: l.color,
+            fontFamily: _Caption.fonts[l.font],
+            fontSize: pixels,
+            fontWeight: FontWeight.w600,
+            shadows: [
+              Shadow(
+                color: Colors.black54,
+                blurRadius: pixels * .08,
+                offset: Offset(0, pixels * .04),
+              ),
+            ],
+          ),
+        ),
+      )..layout(maxWidth: size.width * .96);
+      final x = (size.width * l.center.dx - painter.width / 2).clamp(
+        0.0,
+        math.max(0.0, size.width - painter.width),
+      );
+      final y = (size.height * l.center.dy - painter.height / 2).clamp(
+        0.0,
+        math.max(0.0, size.height - painter.height),
+      );
+      painter.paint(canvas, Offset(x.toDouble(), y.toDouble()));
+      painter.dispose();
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CaptionPainter oldDelegate) => true;
 }

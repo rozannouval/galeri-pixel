@@ -1,3 +1,14 @@
+# Pemeriksaan Gapix 3.6.0
+
+Tes Flutter mencakup perpindahan tab saat Liquid Glass aktif, penyimpanan status ajakan GitHub, judul tab, geometri kolase untuk 2–9 foto, pembatasan durasi musik dan pengiriman teks bersama mask serta markup.
+
+Sebelum rilis, periksa di perangkat Android:
+
+- Geser dan ketuk beberapa tab saat latar foto bergulir. Periksa ujung bilah saat transisi, tema terang dan gelap, serta Share Live.
+- Buat kolase, tukar posisi, ubah bingkai dan periksa JPEG. Simpan teks pada foto yang dipangkas dan diputar.
+- Gunakan klip vertikal dan horizontal dengan dan tanpa suara. Pangkas detik 1–9, hapus detik 3–5, pilih musik detik 4–10. Hasil sekitar 6 detik. Periksa warna, orientasi, sinkronisasi, dan volume 0%, 100% serta 1000% pada volume pemutaran rendah.
+- Hubungkan browser melalui PIN. Periksa ketiga gaya, pencarian, pilih semua, unduh dan tampilan sempit. Tes otomatis browser memerlukan Playwright dan Chromium.
+
 # Pemeriksaan Gapix 3.5.0
 
 - Analisis Dart dan tujuh tes Flutter lulus. Tes mencakup preferensi label dan tema, perpindahan tab, gestur detail, serta data dua mask bersama rotasi dan markup.

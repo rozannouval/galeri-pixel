@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gapix/widgets/collage_screen.dart';
+import 'package:gapix/widgets/video_editor_screen.dart';
 import 'package:gapix/constants/app_release.dart';
 import 'package:gapix/main.dart';
 import 'package:gapix/models/media_item.dart';
@@ -40,11 +42,11 @@ class FakeGalleryBackend implements GalleryBackend {
 
   @override
   Future<GallerySnapshot> read() async => GallerySnapshot(
-        items: List.of(items),
-        allowed: true,
-        full: true,
-        sdkInt: 35,
-      );
+    items: List.of(items),
+    allowed: true,
+    full: true,
+    sdkInt: 35,
+  );
 
   @override
   Future<Uint8List> thumb(String id, {int side = 400}) async => _tinyPng;
@@ -54,14 +56,20 @@ class FakeGalleryBackend implements GalleryBackend {
 
   @override
   Future<MediaDetails> details(String id) async => const MediaDetails(
-        sections: [
-          DetailSection(title: 'Berkas', rows: [('Nama berkas', 'pantai_bali.jpg')]),
-          DetailSection(title: 'Gambar', rows: [('Resolusi', '4000 × 3000 piksel')]),
-          DetailSection(title: 'Eksposur', rows: [('ISO', '100')]),
-        ],
-        lat: -8.65,
-        lon: 115.21,
-      );
+    sections: [
+      DetailSection(
+        title: 'Berkas',
+        rows: [('Nama berkas', 'pantai_bali.jpg')],
+      ),
+      DetailSection(
+        title: 'Gambar',
+        rows: [('Resolusi', '4000 × 3000 piksel')],
+      ),
+      DetailSection(title: 'Eksposur', rows: [('ISO', '100')]),
+    ],
+    lat: -8.65,
+    lon: 115.21,
+  );
 
   @override
   Future<void> requestPermission({String kind = 'media'}) async {}
@@ -139,13 +147,13 @@ class FakeGalleryBackend implements GalleryBackend {
 
   @override
   Future<AppInfo> appInfo() async => const AppInfo(
-        version: '3.4.0',
-        build: 7,
-        package: 'id.localgallery.lan',
-        sdk: 35,
-        android: '15',
-        device: 'Pixel Test',
-      );
+    version: '3.4.0',
+    build: 7,
+    package: 'id.localgallery.lan',
+    sdk: 35,
+    android: '15',
+    device: 'Pixel Test',
+  );
 }
 
 List<MediaItem> _sampleItems() {
@@ -205,6 +213,34 @@ void main() {
   });
 
   group('Pure logic', () {
+    test('Collage cells cover the canvas without overlap', () {
+      for (final layout in CollageLayout.values) {
+        for (var n = 2; n <= 9; n++) {
+          final cells = collageRects(n, layout);
+          expect(cells, hasLength(n));
+          expect(
+            cells.fold<double>(0, (sum, r) => sum + r.width * r.height),
+            closeTo(1, 1e-8),
+          );
+          for (var i = 0; i < n; i++) {
+            for (final r in cells.skip(i + 1)) {
+              final overlap = cells[i].intersect(r);
+              expect(overlap.width < 1e-8 || overlap.height < 1e-8, isTrue);
+            }
+          }
+        }
+      }
+    });
+    test('Music trim respects the selected offset and output duration', () {
+      expect(
+        fitMusic(const RangeValues(4500, 25000), 6200),
+        const RangeValues(4500, 10700),
+      );
+      expect(
+        fitMusic(const RangeValues(250, 1000), 6200),
+        const RangeValues(250, 1000),
+      );
+    });
     test('PhotoColorMatrix neutral and adjusted', () {
       expect(PhotoColorMatrix.compose(), equals(PhotoColorMatrix.identity()));
       final b = PhotoColorMatrix.compose(brightness: 0.4);
@@ -216,7 +252,10 @@ void main() {
     });
 
     test('straightenScale math', () {
-      expect(PhotoColorMatrix.straightenScale(1000, 800, 0), closeTo(1.0, 0.0001));
+      expect(
+        PhotoColorMatrix.straightenScale(1000, 800, 0),
+        closeTo(1.0, 0.0001),
+      );
       expect(PhotoColorMatrix.straightenScale(1000, 800, 15), greaterThan(1.1));
     });
 
@@ -229,8 +268,9 @@ void main() {
     });
   });
 
-  testWidgets('What\'s New sheet shows once after update and not on relaunch',
-      (tester) async {
+  testWidgets('What\'s New sheet shows once after update and not on relaunch', (
+    tester,
+  ) async {
     await _boot(tester, lastSeenVersion: '3.3.0');
     expect(find.text('Yang Baru di Gapix $kAppVersion'), findsOneWidget);
     await tester.ensureVisible(find.text('Mulai jelajahi'));
@@ -258,6 +298,11 @@ void main() {
       expect(find.byType(CookiePetalTile), findsNWidgets(3));
       expect(find.text('Share Live'), findsOneWidget);
 
+      await tester.tap(find.text('Beri bintang di GitHub'));
+      await tester.pumpAndSettle();
+      expect(backend.openedUrls, contains(kRepoUrl));
+      expect((await AppSettings.load()).starSeen, isTrue);
+      expect(find.text('Beri bintang di GitHub'), findsNothing);
       expect(find.text('Foto'), findsNothing);
       settings.setNavLabels(true);
       settings.setStyle(VisualStyle.glass);
@@ -294,19 +339,42 @@ void main() {
 
       // Foto tab filters images only (2 items).
       await tester.tap(find.bySemanticsLabel('Foto'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      final clip = find
+          .descendant(
+            of: find.byType(FloatingNavBar),
+            matching: find.byType(ClipRRect),
+          )
+          .first;
+      expect(
+        tester.widget<ClipRRect>(clip).borderRadius,
+        BorderRadius.circular(50),
+      );
+      expect(tester.getSize(clip).width, lessThan(300));
       await tester.pumpAndSettle();
       expect(find.byType(CookiePetalTile), findsNWidgets(2));
 
+      expect(find.text('Foto'), findsOneWidget);
+      await tester.longPress(find.byType(CookiePetalTile).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pilih semua'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Kolase'), findsOneWidget);
+      await tester.tap(find.text('Batalkan'));
+      await tester.pumpAndSettle();
       // Swipe left to Video tab (1 item).
       await tester.fling(find.byType(PageView), const Offset(-350, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.byType(CookiePetalTile), findsOneWidget);
 
+      expect(find.text('Video'), findsOneWidget);
       // Album tab.
       await tester.tap(find.bySemanticsLabel('Album'));
       await tester.pumpAndSettle();
       expect(find.text('Camera · 2'), findsOneWidget);
 
+      expect(find.text('Folder'), findsOneWidget);
       // Back to Galeri.
       await tester.tap(find.bySemanticsLabel('Galeri'));
       await tester.pumpAndSettle();
@@ -385,17 +453,35 @@ void main() {
 
       // Draw a stroke across the center of the editor canvas.
       final center = tester.getCenter(find.byType(PhotoEditorScreen));
-      final gesture = await tester.startGesture(center + const Offset(-40, -20));
+      final gesture = await tester.startGesture(
+        center + const Offset(-40, -20),
+      );
       await gesture.moveBy(const Offset(60, 40));
       await gesture.moveBy(const Offset(40, -10));
       await gesture.up();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Simpan salinan'));
+      await tester.ensureVisible(find.text('Teks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Teks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tambah teks'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Jakarta');
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Ubah teks'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Simpan salinan'));
+        for (var i = 0; i < 100 && backend.lastSavedPayload == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
       await tester.pumpAndSettle();
 
       expect(find.byType(PhotoEditorScreen), findsNothing);
       expect(backend.lastSavedPayload, isNotNull);
+      expect(backend.lastSavedPayload!['lettering'], isA<Uint8List>());
       expect(backend.lastSavedPayload!['rotateTurns'], 1);
       final masks = backend.lastSavedPayload!['masks'] as List;
       expect(masks.length, 2);
@@ -418,33 +504,38 @@ void main() {
     },
   );
 
-  testWidgets('Settings: copyright, GitHub Star CTA, Share Live & network mode',
-      (tester) async {
-    final (backend, settings) = await _boot(tester);
+  testWidgets(
+    'Settings: copyright, GitHub Star CTA, Share Live & network mode',
+    (tester) async {
+      final (backend, settings) = await _boot(tester);
 
-    await tester.tap(find.byTooltip('Pengaturan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pengaturan'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pengaturan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pengaturan'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Mode jaringan'), 300);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Mode jaringan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mode jaringan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hotspot HP saja'));
-    await tester.pumpAndSettle();
-    expect(settings.networkMode, ShareNetworkMode.hotspot);
+      await tester.scrollUntilVisible(find.text('Mode jaringan'), 300);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Mode jaringan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mode jaringan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hotspot HP saja'));
+      await tester.pumpAndSettle();
+      expect(settings.networkMode, ShareNetworkMode.hotspot);
 
-    await tester.scrollUntilVisible(find.text('Suka menggunakan Gapix?'), 300);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Suka menggunakan Gapix?'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Suka menggunakan Gapix?'));
-    await tester.pump();
-    expect(backend.openedUrls, contains(kRepoUrl));
+      await tester.scrollUntilVisible(
+        find.text('Suka menggunakan Gapix?'),
+        300,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Suka menggunakan Gapix?'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Suka menggunakan Gapix?'));
+      await tester.pump();
+      expect(backend.openedUrls, contains(kRepoUrl));
 
-    await tester.scrollUntilVisible(find.text(kCopyrightLine), 200);
-    expect(find.text(kCopyrightLine), findsOneWidget);
-  });
+      await tester.scrollUntilVisible(find.text(kCopyrightLine), 200);
+      expect(find.text(kCopyrightLine), findsOneWidget);
+    },
+  );
 }

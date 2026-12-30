@@ -2,17 +2,23 @@
 
 **Buka galeri Android di browser laptop lewat Wi-Fi lokal atau Hotspot HP.** Lihat foto, putar video, edit gambar, dan unduh banyak file sekaligus tanpa kabel, akun, atau penyimpanan cloud. Cukup pasang Gapix di HP.
 
-**Versi 3.5.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
+**Versi 3.6.0 (Material 3 Expressive)** · Flutter + Material 3 + Dynamic Color · Android 10 ke atas · ARM64, ARMv7, dan x86-64
 
 > [!IMPORTANT]
 > Gunakan Wi-Fi pribadi atau Hotspot HP yang tepercaya. Share Live memakai HTTP tanpa enkripsi. PIN, foto, dan data sesi bisa terbaca oleh pihak yang dapat memantau lalu lintas jaringan. Hindari Wi-Fi publik dan jangan membuka akses dari internet.
 
-## Yang Baru di Versi 3.5.0
+## Yang baru
 
-- **Edit video di Android** — Ketuk Edit, geser kedua ujung rentang dan putar pratinjau. Pilih Hilangkan audio bila perlu. Simpan salinan membuat MP4 di Movies/Gapix. Awal mengikuti keyframe sebelumnya sehingga sebagian rekaman sebelum titik pilihan bisa ikut tersimpan. Periksa hasil sebelum berbagi.
-- **Mask foto** — Pilih Edit → Mask. Ketuk atau seret pada foto, lalu sesuaikan cahaya, kontras, saturasi, suhu dan radius. Gunakan Tambah untuk membuat hingga enam lapisan. Ketuk nomor mask untuk berpindah. Posisi mengikuti bingkai pangkasan. Area tumpang tindih mengutamakan mask terakhir dengan tepi lembut.
-- **Navigasi** — Geser foto atau video ke atas untuk membuka detail. Bilah bawah tetap terlihat saat menggulir. Aktifkan label ikon di Pengaturan → Tampilan.
-- **Personalisasi** — Pilih Expressive, Liquid Glass dengan bilah bawah transparan, atau Hutan. Ikon rubah terbang kini digunakan di Android dan dashboard web.
+- **Video** — Pangkas durasi, buang satu bagian tengah, lalu atur kecerahan, kontras, saturasi, suhu, atau pilih filter. Ketuk rentang waktu untuk memasukkan detik secara presisi.
+- **Audio** — Pilih musik lokal dan tentukan awal serta akhirnya. Atur suara video dan musik secara terpisah dari 0–1000%. Nilai 100% mempertahankan level masukan sebelum pembatas puncak. Musik dimulai pada awal hasil potongan.
+- **Teks foto** — Pilih Edit → Teks → Tambah teks. Sesuaikan jenis huruf, ukuran, warna dan geser teks di atas foto.
+- **Kolase** — Tekan lama salah satu foto, pilih 2–9 foto lalu ketuk ikon Kolase. Pilih Grid, Sorotan, Kolom atau Baris. Atur rasio, latar, jarak, dan lengkung sudut. Geser tiap foto untuk membingkai atau ketuk dua foto untuk menukar posisi.
+- **Tampilan** — Bilah navigasi yang lebih ringkas tetap membulat saat berpindah tab. Liquid Glass kini mencakup Pengaturan dan Share Live. Dashboard web menyediakan pilihan Expressive, Liquid Glass dan Hutan yang tersimpan di browser.
+- **Galeri** — Judul Foto, Video dan Folder lebih jelas. Logo dalam aplikasi memakai latar transparan. Ajakan memberi bintang di GitHub menghilang setelah diketuk atau ditutup.
+
+## Catatan ekspor
+
+Video disimpan sebagai salinan MP4 (H.264, sisi panjang maksimal 1920 piksel, audio AAC stereo jika ada) di Movies/Gapix. Kolase disimpan sebagai JPEG dengan sisi panjang 2048 piksel di Pictures/Gapix. Pratinjau menjaga rasio volume kedua trek. Penguatan dan pembatas puncak diterapkan saat ekspor. Penguatan tinggi dapat memperjelas bising atau distorsi yang sudah ada. Periksa hasil sebelum berbagi.
 
 ## Sebelumnya di Versi 3.3
 
@@ -42,14 +48,10 @@
 
 ## Verifikasi APK
 
-SHA-256 untuk build lokal Gapix-3.5.0.apk
-
-```text
-2908ab6347228784a946bb687e1d37f3c29cfd3e11639f72152e2f0f38241c03
-```
+Bandingkan SHA-256 berkas yang diunduh dengan nilai yang tercantum di GitHub Releases.
 
 ```powershell
-Get-FileHash .\Gapix-3.5.0.apk -Algorithm SHA256
+Get-FileHash .\Gapix-3.6.0.apk -Algorithm SHA256
 ```
 
 ## Status pengujian

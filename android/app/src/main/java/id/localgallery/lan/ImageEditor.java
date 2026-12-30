@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
@@ -76,7 +77,8 @@ final class ImageEditor {
     Bitmap out = null;
     Uri outUri = null;
     try {
-      src =
+      byte[] collage = (byte[])args.get("collage");
+      src = collage != null ? BitmapFactory.decodeByteArray(collage,0,collage.length) :
           ImageDecoder.decodeBitmap(
               ImageDecoder.createSource(cr, m.uri),
               (decoder, info, source) -> {
@@ -262,9 +264,15 @@ final class ImageEditor {
         }
       }
 
+      byte[] lettering = (byte[])args.get("lettering");
+      if (lettering != null) {
+        Bitmap overlay = Objects.requireNonNull(BitmapFactory.decodeByteArray(lettering,0,lettering.length));
+        canvas.drawBitmap(overlay, null, new Rect(0,0,cw,ch), new Paint(Paint.FILTER_BITMAP_FLAG));
+        overlay.recycle();
+      }
       String fileName = buildFileName(m.name);
       String relPath =
-          m.album != null && !m.album.isEmpty() && !m.album.equals("Lainnya/")
+          collage == null && m.album != null && !m.album.isEmpty() && !m.album.equals("Lainnya/")
               ? m.album
               : "Pictures/Gapix/";
 

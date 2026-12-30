@@ -24,7 +24,7 @@ import {
   ZoomIn,
   X,
   Wifi,
-  Smartphone,
+  Palette,
   RefreshCw,
   Sun,
   Moon,
@@ -84,7 +84,7 @@ function flower(n = 10, depth = 0.07) {
 function Brand() {
   return (
     <div className="brand">
-      <img src={fox} width="38" height="38" style={{borderRadius:10}} alt="" />
+      <img src={fox} width="48" height="48" alt="" />
       Gapix
     </div>
   );
@@ -104,6 +104,11 @@ function Thumb({ a }) {
     />
   );
 }
+// Private browsing can disable storage, but the LAN session still works.
+function preference(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; }
+  catch { return fallback; }
+}
 function App() {
   const [data, set] = state(null),
     [error, err] = state(""),
@@ -115,7 +120,8 @@ function App() {
     [picked, select] = state(new Set()),
     [idx, view] = state(-1),
     [big, enlarge] = state(false),
-    [dark, theme] = state(true),
+    [dark, theme] = state(() => preference("gapix.mode", "dark") !== "light"),
+    [look, changeLook] = state(() => preference("gapix.style", "glass")),
     [notice, toast] = state(""),
     [dialog, modal] = state(""),
     [busy, progress] = state(""),
@@ -129,6 +135,12 @@ function App() {
     files = ref(),
     wrap = ref(),
     generation = ref(0);
+  effect(() => {
+    try {
+      localStorage.setItem("gapix.mode", dark ? "dark" : "light");
+      localStorage.setItem("gapix.style", look);
+    } catch { /* Preferences only last for this tab. */ }
+  }, [dark, look]);
   const rows = data?.rows || [],
     edit = data?.edit;
   const show = (t) => {
@@ -426,13 +438,13 @@ function App() {
 
   const tabs = [
     ["Galeri", Images],
-    ["Album", Album],
     ["Foto", Photo],
     ["Video", Film],
+    ["Album", Album],
   ];
   return (
     <div
-      className={"app" + (dark ? " dark" : "")}
+      className={"app " + look + (dark ? " dark" : "")}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -459,12 +471,8 @@ function App() {
             }}
           >
             <Brand />
-            <div className="art">
-              <Smartphone size={60} strokeWidth={1.4} />
-              <Wifi size={32} />
-            </div>
-            <h1>Hubungkan ke HP</h1>
-            <p>Masukkan PIN 4 digit dari menu Bagikan di HP Anda.</p>
+            <h1>Hubungkan galeri</h1>
+            <p>Masukkan PIN 4 digit yang tertera di Share Live pada HP Anda.</p>
             <input
               autoFocus
               required
@@ -523,6 +531,14 @@ function App() {
                 cls={loading ? "spin" : ""}
                 onClick={() => refresh()}
               />
+              <label className="look" title="Gaya tampilan">
+                <Palette size={20} />
+                <select aria-label="Gaya tampilan" value={look} onChange={(e)=>changeLook(e.target.value)}>
+                  <option value="expressive">Expressive</option>
+                  <option value="glass">Liquid Glass</option>
+                  <option value="forest">Hutan</option>
+                </select>
+              </label>
               <Icon
                 icon={dark ? Sun : Moon}
                 text="Ubah tema"
@@ -550,13 +566,13 @@ function App() {
                   cls={tab === t ? "active" : ""}
                   onClick={() => navigate(t)}
                 >
-                  {t}
+                  <span>{t==="Album"?"Folder":t}</span>
                 </Icon>
               ))}
             </nav>
             <div className="short">
               <div className="cap">
-                Album di HP{" "}
+                Folder di HP{" "}
                 {edit && (
                   <Icon
                     icon={Plus}
@@ -580,7 +596,7 @@ function App() {
             </div>
             <div className="status">
               <div>
-                <Wifi size={18} /> Wi-Fi lokal
+                <Wifi size={18} /> Share Live
               </div>
               <small>{edit ? "Mode kelola" : "Hanya lihat dan unduh"}</small>
             </div>
@@ -596,10 +612,10 @@ function App() {
                   />
                 )}
                 <div>
-                  <h1>{folder ? base(folder) : q ? "Hasil pencarian" : tab}</h1>
+                  <h1>{folder ? base(folder) : q ? "Hasil pencarian" : isAlbum ? "Folder" : tab}</h1>
                   <small>
                     {media.length.toLocaleString("id-ID")}{" "}
-                    {isAlbum ? "album" : "item"}
+                    {isAlbum ? "folder" : "item"}
                     {folder ? " · " + folder : ""}
                   </small>
                 </div>

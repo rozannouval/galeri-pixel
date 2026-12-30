@@ -101,6 +101,12 @@ class AppSettings extends ChangeNotifier {
   /// Bumped on every change so cached views can cheaply detect staleness.
   int revision = 0;
 
+  bool get starSeen => _prefs.getBool('starSeen') ?? false;
+  Future<void> hideStar() async {
+    await _prefs.setBool('starSeen', true);
+    _changed();
+  }
+
   late ThemeMode themeMode;
   late VisualStyle style;
   late bool navLabels;
@@ -285,7 +291,9 @@ class AppSettings extends ChangeNotifier {
   Future<void> resetPreferences() async {
     final keepFavs = favorites.toList();
     final keepSeen = lastSeenVersion;
+    final keepStar = starSeen;
     await _prefs.clear();
+    if (keepStar) await _prefs.setBool('starSeen', true);
     await _prefs.setStringList('favorites', keepFavs);
     if (keepSeen.isNotEmpty) {
       await _prefs.setString('lastSeenVersion', keepSeen);
